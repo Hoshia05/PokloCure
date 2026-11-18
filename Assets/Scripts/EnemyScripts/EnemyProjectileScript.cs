@@ -4,11 +4,13 @@ using UnityEngine;
 
 public class EnemyProjectileScript : MonoBehaviour
 {
+    private static readonly WaitForSeconds LifeWait = new(8f);
+
     private float _damage;
-
     private Rigidbody2D _rb;
+    private Coroutine _lifeCoroutine;
 
-    // Start is called before the first frame update
+    public Rigidbody2D Body => _rb;
 
     public void Awake()
     {
@@ -19,17 +21,39 @@ public class EnemyProjectileScript : MonoBehaviour
     {
         _damage = damage;
 
-        Destroy(gameObject, 8f);
+        if (_lifeCoroutine != null)
+            StopCoroutine(_lifeCoroutine);
+
+        if (gameObject.activeInHierarchy)
+            _lifeCoroutine = StartCoroutine(LifeTimerCoroutine());
+    }
+
+    private IEnumerator LifeTimerCoroutine()
+    {
+        yield return LifeWait;
+        Deactivate();
+    }
+
+    public void Deactivate()
+    {
+        if (_lifeCoroutine != null)
+        {
+            StopCoroutine(_lifeCoroutine);
+            _lifeCoroutine = null;
+        }
+
+        PooledObject.ReleaseOrDeactivate(gameObject);
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision.gameObject.CompareTag("Player"))
+        if (collision.CompareTag("Player"))
         {
-            PlayerScript playerScript = collision.gameObject.GetComponent<PlayerScript>();
-            playerScript.TakeHit(_damage);
+            PlayerScript playerScript = PlayerScript.Instance != null ? PlayerScript.Instance : collision.GetComponent<PlayerScript>();
+            if (playerScript != null)
+                playerScript.TakeHit(_damage);
 
-            Destroy(gameObject);
+            Deactivate();
         }
     }
 }

@@ -40,7 +40,7 @@ public class SheepController : ItemController
 
     void SummonBurger()
     {
-        Instantiate(GameManager.Instance.SteakPrefab, RandomNearPosition(), Quaternion.identity);
+        StageManager.Instance.GetFoodItemFromPool(RandomNearPosition());
     }
 
     private Vector2 RandomNearPosition()

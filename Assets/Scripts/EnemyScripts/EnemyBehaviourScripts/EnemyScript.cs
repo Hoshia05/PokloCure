@@ -226,10 +226,10 @@ public class EnemyScript : MonoBehaviour
 
         Vector2 direction = _enemyLineOfSight.normalized;
 
-        GameObject projectile = Instantiate(RangedAttackProjectilePrefab, transform.position, Quaternion.identity);
-        Rigidbody2D rb = projectile.GetComponent<Rigidbody2D>();
+        GameObject projectile = ProjectilePool.Instance.Get(RangedAttackProjectilePrefab, null, transform.position);
         EnemyProjectileScript epScript = projectile.GetComponent<EnemyProjectileScript>();
         epScript.InitializeProjectile(_rangedAttackDamage);
+        Rigidbody2D rb = epScript.Body != null ? epScript.Body : projectile.GetComponent<Rigidbody2D>();
         rb.AddForce(direction * 300);
         rb.AddTorque(500f);
     }
@@ -399,7 +399,7 @@ public class EnemyScript : MonoBehaviour
 
         if(randval <= dropChance) 
         {
-            Instantiate(GameManager.Instance.SteakPrefab, RandomNearPosition(), Quaternion.identity);
+            StageManager.Instance.GetFoodItemFromPool(RandomNearPosition());
         }
     }
 

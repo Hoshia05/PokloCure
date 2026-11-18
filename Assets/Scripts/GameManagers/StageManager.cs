@@ -114,6 +114,7 @@ public class StageManager : MonoBehaviour
     private SimplePool _expItemPool;
     private readonly Dictionary<GameObject, ExpItemScript> _expScripts = new();
     private SimplePool _moneyItemPool;
+    private SimplePool _foodItemPool;
     private SimplePool _damagePopupPool;
     private SimplePool _criticalDamagePopupPool;
     private SimplePool _enemyHitAnimationPool;
@@ -210,6 +211,7 @@ public class StageManager : MonoBehaviour
         DamageUIPoolCreate();
         ExpItemPoolCreate();
         MoneyItemPoolCreate();
+        FoodItemPoolCreate();
         EnemyHitAnimationpoolCreate();
 
         InitializeEnhanceFunctions();
@@ -318,6 +320,31 @@ public class StageManager : MonoBehaviour
         moneyItem.SetActive(true);
         moneyItem.transform.position = targetPosition;
 
+    }
+
+    private void FoodItemPoolCreate()
+    {
+        GameObject foodObjectPoolParent = new GameObject("foodObjectPoolParent");
+
+        // 처음 20개, 최대 500개
+        _foodItemPool = new SimplePool(GameManager.Instance.SteakPrefab, foodObjectPoolParent.transform, 20, 500);
+    }
+
+    public void GetFoodItemFromPool(Vector2 targetPosition)
+    {
+        if (_foodItemPool == null)
+        {
+            Instantiate(GameManager.Instance.SteakPrefab, targetPosition, Quaternion.identity);
+            return;
+        }
+
+        GameObject foodItem = _foodItemPool.Get();
+
+        if (foodItem == null)
+            return;
+
+        foodItem.transform.position = targetPosition;
+        foodItem.SetActive(true);
     }
 
     private void DamageUIPoolCreate()

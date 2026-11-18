@@ -22,6 +22,7 @@ public class LvlUpChoiceScript : MonoBehaviour
     private LvlUPListScript _parentList;
 
     private int _currentCost;
+    private TextMeshProUGUI _itemCostText;
 
     public void InitializeWithData(ItemSO ISData, int NextLevel, LvlUPListScript ParentList)
     {
@@ -40,9 +41,11 @@ public class LvlUpChoiceScript : MonoBehaviour
         }
         else
         {
-            TextMeshProUGUI itemCostText = _itemCostObject.GetComponentInChildren<TextMeshProUGUI>();
-            itemCostText.text = _currentCost.ToString();
-            itemCostText.color = _currentCost > StageManager.Instance.CoinCount ? Color.red : Color.white;
+            _itemCostObject.SetActive(true);
+            if (_itemCostText == null)
+                _itemCostText = _itemCostObject.GetComponentInChildren<TextMeshProUGUI>();
+            _itemCostText.text = _currentCost.ToString();
+            _itemCostText.color = _currentCost > StageManager.Instance.CoinCount ? Color.red : Color.white;
         }
 
         _itemIcon.sprite = ISData.ItemImage;

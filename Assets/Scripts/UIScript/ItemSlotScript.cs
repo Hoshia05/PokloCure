@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,7 +7,6 @@ using UnityEngine.UI;
 public class ItemSlotScript : MonoBehaviour
 {
     public static ItemSlotScript Instance;
-
 
     [SerializeField]
     private GameObject _weaponPrefab;
@@ -20,84 +18,79 @@ public class ItemSlotScript : MonoBehaviour
     [SerializeField]
     private GameObject _utilityParent;
 
+    private struct SlotRefs
+    {
+        public Image Icon;
+        public TextMeshProUGUI LevelText;
+    }
 
     private List<GameObject> Weapons = new();
     private List<GameObject> Items = new();
-
-    //[SerializeField]
-    //private GameObject[] Weapons = new GameObject[3];
-    //[SerializeField]
-    //private GameObject[] Items = new GameObject[3];
+    private readonly List<SlotRefs> _weaponSlotRefs = new();
+    private readonly List<SlotRefs> _itemSlotRefs = new();
 
     private void Awake()
     {
         Instance = this;
     }
 
-    // Start is called before the first frame update
     public void SlotUpdate(PlayerScript currentPlayer)
     {
-        for(int i = Weapons.Count; i < currentPlayer.WeaponSlotCount; i++)
+        for (int i = Weapons.Count; i < currentPlayer.WeaponSlotCount; i++)
         {
             GameObject weaponSlot = Instantiate(_weaponPrefab, _weaponParent.transform);
             Weapons.Add(weaponSlot);
+            _weaponSlotRefs.Add(new SlotRefs
+            {
+                Icon = weaponSlot.GetComponent<Image>(),
+                LevelText = weaponSlot.GetComponentInChildren<TextMeshProUGUI>()
+            });
         }
 
         for (int i = Items.Count; i < currentPlayer.ItemSlotCount; i++)
         {
-            GameObject weaponSlot = Instantiate(_utilityPrefab, _utilityParent.transform);
-            Items.Add(weaponSlot);
+            GameObject itemSlot = Instantiate(_utilityPrefab, _utilityParent.transform);
+            Items.Add(itemSlot);
+            _itemSlotRefs.Add(new SlotRefs
+            {
+                Icon = itemSlot.GetComponent<Image>(),
+                LevelText = itemSlot.GetComponentInChildren<TextMeshProUGUI>()
+            });
         }
     }
-
 
     public void UpdateItemSlot(PlayerScript currentPlayer)
     {
-        //List<ItemController> PlayerWeapons = currentPlayer.Weapons;
-        Dictionary<ItemSO,ItemController> PlayerWeapons = currentPlayer.Weapons;
-        Dictionary<ItemSO, ItemController> PlayerItems = currentPlayer.Items;
-
-        if(PlayerWeapons.Count > 0 )
-        {
-            for (int i = 0; i < PlayerWeapons.Count; i++)
-            {
-                if (PlayerWeapons.ElementAt(i).Key != null)
-                {
-                    Image ObjectImage = Weapons[i].GetComponent<Image>();
-                    ObjectImage.sprite = PlayerWeapons.ElementAt(i).Value.ItemData.ItemImage;
-
-                    ObjectImage.color += new Color(0f, 0f, 0f, 1f);
-
-                    TextMeshProUGUI lvlText = Weapons[i].GetComponentInChildren<TextMeshProUGUI>();
-
-                    string currentWeaponLevel = PlayerWeapons.ElementAt(i).Value.CurrentLevel.ToString();
-                    lvlText.text = $"Lv.{currentWeaponLevel}";
-                }
-
-            }
-        }
-
-
-        if (PlayerItems.Count > 0) 
-        {
-            for (int i = 0; i < PlayerItems.Count; i++)
-            {
-                if (PlayerItems.ElementAt(i).Key != null)
-                {
-                    Image ObjectImage = Items[i].GetComponent<Image>();
-                    ObjectImage.sprite = PlayerItems.ElementAt(i).Value.ItemData.ItemImage;
-
-                    ObjectImage.color += new Color(0f, 0f, 0f, 1f);
-
-                    TextMeshProUGUI lvlText = Items[i].GetComponentInChildren<TextMeshProUGUI>();
-
-                    string currentItemLevel = PlayerItems.ElementAt(i).Value.CurrentLevel.ToString();
-                    lvlText.text = $"Lv.{currentItemLevel}";
-                }
-            }
-        }
-
-
+        UpdateSlotGroup(currentPlayer.Weapons, _weaponSlotRefs);
+        UpdateSlotGroup(currentPlayer.Items, _itemSlotRefs);
     }
 
+    private static void UpdateSlotGroup(Dictionary<ItemSO, ItemController> source, List<SlotRefs> slotRefs)
+    {
+        int i = 0;
+        foreach (KeyValuePair<ItemSO, ItemController> entry in source)
+        {
+            if (i >= slotRefs.Count)
+                break;
+
+            if (entry.Key != null && entry.Value != null)
+            {
+                SlotRefs slot = slotRefs[i];
+                if (slot.Icon != null)
+                {
+                    slot.Icon.sprite = entry.Value.ItemData.ItemImage;
+                    Color c = slot.Icon.color;
+                    c.a = 1f;
+                    slot.Icon.color = c;
+                }
+
+                if (slot.LevelText != null)
+                {
+                    slot.LevelText.text = $"Lv.{entry.Value.CurrentLevel}";
+                }
+            }
+
+            i++;
+        }
+    }
 }

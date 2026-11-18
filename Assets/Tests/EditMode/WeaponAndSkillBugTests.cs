@@ -232,4 +232,106 @@ public class WeaponAndSkillBugTests
         CallMethod(ctrl, "ApplyStats");
         Assert.AreEqual(0, firedCount, "ApplyStats must not call UpdateBuff and re-fire onStatChange");
     }
+
+    [Test]
+    public void EnemyProjectileScript_ReturnsToProjectilePoolOnDeactivate_AndReusesInstance()
+    {
+        Type epType = GetGameType("EnemyProjectileScript");
+        Type poolType = GetGameType("ProjectilePool");
+
+        GameObject prefab = new GameObject("EnemyProjPrefab");
+        prefab.AddComponent<Rigidbody2D>();
+        prefab.AddComponent(epType);
+
+        object poolInstance = null;
+        try
+        {
+            poolInstance = poolType.GetProperty("Instance", BindingFlags.Static | BindingFlags.Public).GetValue(null);
+            GameObject first = (GameObject)CallMethod(poolInstance, "Get", prefab, null, Vector3.zero);
+            Component ep = first.GetComponent(epType);
+
+            CallMethod(ep, "InitializeProjectile", 12f);
+            CallMethod(ep, "Deactivate");
+
+            Assert.IsFalse(first.activeSelf, "Deactivated enemy projectile should be inactive");
+
+            GameObject second = (GameObject)CallMethod(poolInstance, "Get", prefab, null, Vector3.one);
+            Assert.AreSame(first, second, "ProjectilePool should reuse the deactivated enemy projectile");
+            CallMethod(ep, "Deactivate");
+        }
+        finally
+        {
+            if (poolInstance is Component poolComp && poolComp != null)
+                UnityEngine.Object.DestroyImmediate(poolComp.gameObject);
+            UnityEngine.Object.DestroyImmediate(prefab);
+        }
+    }
+
+    [Test]
+    public void FoodItemScript_Deactivate_ReturnsBurgerToSimplePool()
+    {
+        Type foodType = GetGameType("FoodItemScript");
+        Type foodBaseType = GetGameType("FoodBase");
+        Type simplePoolType = GetGameType("SimplePool");
+
+        GameObject prefab = new GameObject("BurgerPrefab");
+        SpriteRenderer sr = prefab.AddComponent<SpriteRenderer>();
+        Component foodPrefabComp = prefab.AddComponent(foodType);
+        ScriptableObject foodSo = ScriptableObject.CreateInstance(foodBaseType);
+        SetField(foodSo, "HealValue", 20f);
+        SetField(foodSo, "IsBasicBurger", true);
+        SetField(foodPrefabComp, "_itemSprite", sr);
+        SetField(foodPrefabComp, "_foodData", foodSo);
+
+        try
+        {
+            object pool = Activator.CreateInstance(simplePoolType, prefab, _hostGo.transform, 1, 10, null, false);
+            GameObject first = (GameObject)CallMethod(pool, "Get");
+            first.SetActive(true);
+
+            Component foodInst = first.GetComponent(foodType);
+            CallMethod(foodInst, "Deactivate");
+
+            Assert.IsFalse(first.activeSelf, "Burger should be deactivated and returned to pool");
+            GameObject second = (GameObject)CallMethod(pool, "Get");
+            Assert.AreSame(first, second, "SimplePool should reuse the released burger instance");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(prefab);
+            UnityEngine.Object.DestroyImmediate(foodSo);
+        }
+    }
+
+    [Test]
+    public void ItemSlotScript_CachesSlotComponentReferencesOnSlotUpdate()
+    {
+        Type slotType = GetGameType("ItemSlotScript");
+        Component slotScript = _hostGo.AddComponent(slotType);
+
+        GameObject weaponParent = new GameObject("WeaponParent");
+        GameObject utilityParent = new GameObject("UtilityParent");
+        weaponParent.transform.SetParent(_hostGo.transform);
+        utilityParent.transform.SetParent(_hostGo.transform);
+
+        GameObject slotPrefab = new GameObject("SlotPrefab");
+        slotPrefab.transform.SetParent(_hostGo.transform);
+        slotPrefab.AddComponent<UnityEngine.UI.Image>();
+
+        SetField(slotScript, "_weaponParent", weaponParent);
+        SetField(slotScript, "_utilityParent", utilityParent);
+        SetField(slotScript, "_weaponPrefab", slotPrefab);
+        SetField(slotScript, "_utilityPrefab", slotPrefab);
+
+        Component player = (Component)GetGameType("PlayerScript").GetField("Instance").GetValue(null);
+        SetField(player, "_weaponSlotCount", 3);
+        SetField(player, "_itemSlotCount", 3);
+
+        CallMethod(slotScript, "SlotUpdate", player);
+
+        IList weaponRefs = (IList)GetField(slotScript, "_weaponSlotRefs");
+        IList itemRefs = (IList)GetField(slotScript, "_itemSlotRefs");
+        Assert.AreEqual(3, weaponRefs.Count, "Should cache 3 weapon slot component refs");
+        Assert.AreEqual(3, itemRefs.Count, "Should cache 3 utility slot component refs");
+    }
 }
