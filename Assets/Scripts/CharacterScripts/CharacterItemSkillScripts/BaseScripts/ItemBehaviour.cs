@@ -86,9 +86,9 @@ public class ItemBehaviour : MonoBehaviour
         if (_reachedPierceLimit)
             return;
 
-        if (collision.gameObject.CompareTag("Enemy"))
+        if (collision.CompareTag("Enemy"))
         {
-            StartCoroutine(EnemyHitCoroutine(collision));
+            TryHitEnemy(collision);
         }
     }
 
@@ -100,17 +100,16 @@ public class ItemBehaviour : MonoBehaviour
         if (_hitCooldown == 0)
             return;
 
-        if (collision.gameObject.CompareTag("Enemy"))
+        if (collision.CompareTag("Enemy"))
         {
-            StartCoroutine(EnemyHitCoroutine(collision));
+            TryHitEnemy(collision);
         }
     }
 
-    private IEnumerator EnemyHitCoroutine(Collider2D collision)
+    private void TryHitEnemy(Collider2D collision)
     {
-        EnemyScript script = collision.gameObject.GetComponent<EnemyScript>();
-        if (script == null)
-            yield break;
+        if (!collision.TryGetComponent(out EnemyScript script))
+            return;
 
         bool crit = PlayerScript.Instance.CriticalCheck();
         float dmg = crit ? PlayerScript.Instance.GetCritDamage(_damage) : _damage;
@@ -118,7 +117,7 @@ public class ItemBehaviour : MonoBehaviour
         // 히트 쿨다운 등으로 무시된 타격은 관통/기절을 소모하지 않는다
         bool hit = script.TakeDamage(dmg, _knockback, crit, _itemName, _hitCooldown);
         if (!hit)
-            yield break;
+            return;
 
         if (_stunTime > 0)
         {

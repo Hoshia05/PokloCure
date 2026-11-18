@@ -17,10 +17,9 @@ public class BossScript : EnemyScript
     protected IEnumerator KillBoss()
     {
         StageManager.Instance.UpdateKill(_enemyData.EnemyScore);
-        Collider2D coll = GetComponent<Collider2D>();
-        coll.enabled = false;
+        _collider.enabled = false;
 
-        yield return new WaitForSeconds(0.1f);
+        yield return DeathDelayWait;
 
         _currentMovementSpeed = 0;
         Color originalColor = SpriteRenderer.color;

@@ -38,6 +38,8 @@ public class EnemyScript : MonoBehaviour
 
     public const float BuffStep = 0.35f;
     protected float _buffMultiplier = 1f;
+    protected static readonly WaitForSeconds HitFlashWait = new(0.4f);
+    protected static readonly WaitForSeconds DeathDelayWait = new(0.1f);
 
     //Pattern Spawn 관련
     public bool IsPatternSpawn;
@@ -318,7 +320,7 @@ public class EnemyScript : MonoBehaviour
         //GameObject HitEffect = Instantiate(GameManager.Instance.HitEffectPrefab, transform);
         StageManager.Instance.GetHitAnimationFromPool(transform.position);
 
-        yield return new WaitForSeconds(0.4f);
+        yield return HitFlashWait;
         SpriteRenderer.color = Color.white;
     }
 
@@ -334,10 +336,9 @@ public class EnemyScript : MonoBehaviour
     protected IEnumerator KillEnemy()
     {
         StageManager.Instance.UpdateKill(_enemyData.EnemyScore);
-        Collider2D coll = GetComponent<Collider2D>();
-        coll.enabled = false;
+        _collider.enabled = false;
 
-        yield return new WaitForSeconds(0.1f);
+        yield return DeathDelayWait;
 
         _currentMovementSpeed = 0;
         Color originalColor = SpriteRenderer.color;
@@ -372,7 +373,7 @@ public class EnemyScript : MonoBehaviour
 
 
         //Destroy(gameObject);
-        DamageList = new();
+        DamageList.Clear();
         StopAllCoroutines();
         StageManager.Instance.EnemyDeathEvent(gameObject);
         //StageManager.Instance.CurrentEnemyCount--;
