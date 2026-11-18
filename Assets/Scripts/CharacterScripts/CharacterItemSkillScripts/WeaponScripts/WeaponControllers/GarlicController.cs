@@ -46,7 +46,7 @@ public class GarlicController : ItemController
 
     protected override void Level7Effect()
     {
-        _currentKnockbackValue += 5f;
+        IncreaseKnockBack(5f);
     }
 }
 

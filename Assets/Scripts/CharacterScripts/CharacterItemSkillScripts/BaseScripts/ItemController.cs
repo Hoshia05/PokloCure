@@ -257,7 +257,8 @@ public class ItemController : MonoBehaviour, IItemController
     public void UpdateBuff()
     {
         PlayerScript.Instance.UpdateBuffDictionary(this, _buff);
-        BuffUIScript.Instance.UpdateBuff(ItemData, _buffStack);
+        if (BuffUIScript.Instance != null)
+            BuffUIScript.Instance.UpdateBuff(ItemData, _buffStack);
         PlayerScript.Instance.UpdateInfoUI();
     }
 

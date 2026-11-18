@@ -27,6 +27,12 @@ public class SakeController : ItemController
         _currentCooldownDuration = EVERYSECOND;
     }
 
+    protected override void ApplyStats()
+    {
+        base.ApplyStats();
+        _currentCooldownDuration = EVERYSECOND;
+    }
+
     protected override void Update()
     {
         base.Update();
@@ -79,7 +85,7 @@ public class SakeController : ItemController
     {
         _ateFood = true;
         _buffStack += 5;
-        UpdateBuff();
+        ApplyBuff();
 
         yield return new WaitForSeconds(10f);
 
@@ -89,7 +95,7 @@ public class SakeController : ItemController
         {
             _buffStack = 0;
         }
-        UpdateBuff();
+        ApplyBuff();
         _ateFood = false;
 
     }
@@ -119,6 +125,18 @@ public class SakeController : ItemController
         
         if(_drunkCoroutine != null)
             StopCoroutine(_drunkCoroutine);
+    }
+
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        if (PlayerScript.Instance != null)
+        {
+            PlayerScript.Instance.onTakeDamage.RemoveListener(WhenHit);
+            PlayerScript.Instance.onEatBurger.RemoveListener(WhenEat);
+        }
+        if (PlayerControl.Instance != null)
+            PlayerControl.Instance.IsDrunk = false;
     }
 
 

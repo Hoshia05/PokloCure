@@ -10,6 +10,10 @@ public class SoundMixerManager : MonoBehaviour
 
     [SerializeField] private AudioMixer _audioMixer;
 
+    private const string MasterVolKey = "MasterVolume";
+    private const string SfxVolKey = "SoundFXVolume";
+    private const string MusicVolKey = "MusicVolume";
+
     private void Awake()
     {
 
@@ -27,6 +31,16 @@ public class SoundMixerManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    private void Start()
+    {
+        if (PlayerPrefs.HasKey(MasterVolKey))
+            SetMasterVolume(PlayerPrefs.GetFloat(MasterVolKey, 1f));
+        if (PlayerPrefs.HasKey(SfxVolKey))
+            SetSoundFXVolume(PlayerPrefs.GetFloat(SfxVolKey, 1f));
+        if (PlayerPrefs.HasKey(MusicVolKey))
+            SetMusicVolume(PlayerPrefs.GetFloat(MusicVolKey, 1f));
+    }
+
     public float GetMasterVolume()
     {
         float value;
@@ -39,7 +53,8 @@ public class SoundMixerManager : MonoBehaviour
 
     public void SetMasterVolume(float level)
     {
-        _audioMixer.SetFloat("MasterVolume", Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
+        _audioMixer.SetFloat(MasterVolKey, Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
+        PlayerPrefs.SetFloat(MasterVolKey, level);
     }
 
     public float GetSoundFXVolume()
@@ -54,7 +69,8 @@ public class SoundMixerManager : MonoBehaviour
 
     public void SetSoundFXVolume(float level)
     {
-        _audioMixer.SetFloat("SoundFXVolume", Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
+        _audioMixer.SetFloat(SfxVolKey, Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
+        PlayerPrefs.SetFloat(SfxVolKey, level);
     }
 
 
@@ -70,6 +86,7 @@ public class SoundMixerManager : MonoBehaviour
 
     public void SetMusicVolume(float level)
     {
-        _audioMixer.SetFloat("MusicVolume", Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
+        _audioMixer.SetFloat(MusicVolKey, Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
+        PlayerPrefs.SetFloat(MusicVolKey, level);
     }
 }

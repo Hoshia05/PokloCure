@@ -26,15 +26,6 @@ public class BTSkill1Controller : ItemController
         }
     }
 
-    private void onEatBurger()
-    {
-        if (_buffStack < _maxStack)
-        {
-            StartCoroutine(HunterBuff());
-        }
-
-    }
-
     IEnumerator HunterBuff()
     {
         _buffStack++;
@@ -57,7 +48,9 @@ public class BTSkill1Controller : ItemController
 
     private void BuffPurge()
     {
+        StopAllCoroutines();
         _buffStack = 0;
+        _buff.AttackMultiplierBuff = 0f;
         UpdateBuff();
     }
 

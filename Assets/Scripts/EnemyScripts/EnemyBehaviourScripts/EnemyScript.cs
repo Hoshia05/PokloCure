@@ -100,6 +100,8 @@ public class EnemyScript : MonoBehaviour
         //if(!IsPatternSpawn && !IsStunned)
         //    Movement();
         UpdateLOS();
+        if (_enemyFSM != null)
+            _enemyFSM.Tick();
     }
 
     public void InitializeWithSO(EnemyBase EnemyData)

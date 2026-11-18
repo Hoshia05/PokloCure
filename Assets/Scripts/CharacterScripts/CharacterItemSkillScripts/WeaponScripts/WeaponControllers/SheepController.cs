@@ -10,17 +10,23 @@ public class SheepController : ItemController
     private void Start()
     {
         ApplyStats();
+        ApplyBurgerBuff();
     }
 
 
     protected override void LevelUpEffect()
     {
         ApplyStats();
+        ApplyBurgerBuff();
     }
 
     protected override void ApplyStats()
     {
         _currentCooldownDuration = _regenTime;
+    }
+
+    private void ApplyBurgerBuff()
+    {
         _buff.BurgerDropChance = _dropChance;
         UpdateBuff();
     }

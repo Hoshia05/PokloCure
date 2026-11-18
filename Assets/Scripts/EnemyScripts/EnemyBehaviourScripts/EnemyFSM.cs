@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using Unity.IO.LowLevel.Unsafe;
 using UnityEngine;
 
 public class EnemyFSM : MonoBehaviour
@@ -24,10 +23,10 @@ public class EnemyFSM : MonoBehaviour
         currentState = ChaseState;
     }
 
-    private void Update()
+    public void Tick()
     {
-        // Update current state
-        currentState.UpdateState();
+        if (currentState != null)
+            currentState.UpdateState();
     }
 
     public void TransitionToState(IEnemyState nextState)

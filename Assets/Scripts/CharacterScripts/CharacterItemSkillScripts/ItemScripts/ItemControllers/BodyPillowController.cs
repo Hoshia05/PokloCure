@@ -21,6 +21,11 @@ public class BodyPillowController : ItemController
         PlayerScript.Instance.SetShield(_shieldGain);
     }
 
+    protected override void LevelUpEffect()
+    {
+        ReplenishShield();
+    }
+
     protected override void Level2Effect()
     {
         _shieldGain = 20f;

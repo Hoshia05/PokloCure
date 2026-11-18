@@ -6,6 +6,10 @@ public class HeadphoneController : ItemController
 {
     public float NegateChance = 0.15f;
 
+    private readonly Collider2D[] _hitBuffer = new Collider2D[128];
+    private ContactFilter2D _enemyFilter;
+    private bool _filterReady;
+
 
     protected void Start()
     {
@@ -28,31 +32,33 @@ public class HeadphoneController : ItemController
 
     private void Shockwave()
     {
+        if (!_filterReady)
+        {
+            _enemyFilter = ContactFilter2D.noFilter;
+            _enemyFilter.SetLayerMask(LayerMask.GetMask("Enemy"));
+            _filterReady = true;
+        }
+
         Vector2 playerPosition = transform.position;
         float radius = 5f;
 
-        Collider2D[] Enemies = Physics2D.OverlapCircleAll(playerPosition, radius);
+        int hitCount = Physics2D.OverlapCircle(playerPosition, radius, _enemyFilter, _hitBuffer);
 
-        if (Enemies.Length > 0)
+        for (int i = 0; i < hitCount; i++)
         {
-            foreach (Collider2D enemy in Enemies)
+            Collider2D enemy = _hitBuffer[i];
+            if (enemy != null && enemy.CompareTag("Enemy") && enemy.TryGetComponent(out EnemyScript enemyScript))
             {
-                GameObject enemyObject = enemy.gameObject;
-                if (enemyObject.CompareTag("Enemy"))
-                {
-                    Vector2 EnemyPosition = enemyObject.transform.position;
-
-                    Vector2 launchVector = (EnemyPosition - playerPosition).normalized;
-
-                    EnemyScript enemyScript = enemyObject.GetComponent<EnemyScript>();
-
-                    enemyScript.KnockbackEnemy(transform.position, 7f);
-
-                }
-
+                enemyScript.KnockbackEnemy(transform.position, 7f);
             }
         }
+    }
 
+    protected override void OnDestroy()
+    {
+        base.OnDestroy();
+        if (PlayerScript.Instance != null)
+            PlayerScript.Instance.OnDamageTakenBool -= TriggerNegation;
     }
 
     protected override void Level2Effect()

@@ -4,6 +4,8 @@ using UnityEngine;
 
 public class YRGunController : ItemController
 {
+    private static readonly WaitForSeconds ShotIntervalWait = new(0.05f);
+
     // Start is called before the first frame update
 
     protected override void Launch()
@@ -28,13 +30,13 @@ public class YRGunController : ItemController
             Rigidbody2D projectileRB = projectileBehaviour.GetComponent<Rigidbody2D>();
             projectileRB.AddForce(PlayerControl.Instance.PlayerLineOfSight * 1500);
 
-            yield return new WaitForSeconds(0.05f);
+            yield return ShotIntervalWait;
         }
     }
 
     protected override void Level2Effect()
     {
-        _projectileNum++;
+        _additionalProjectiles++;
     }
 
     protected override void Level3Effect()
@@ -57,8 +59,7 @@ public class YRGunController : ItemController
 
     protected override void Level7Effect()
     {
-        _projectileNum++;
-        _projectileNum++;
+        _additionalProjectiles += 2;
         AddPierceLimit(9999);
     }
 }

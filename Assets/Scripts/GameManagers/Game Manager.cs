@@ -9,6 +9,7 @@ public class GameManager : MonoBehaviour
 {
     public static GameManager Instance;
 
+    [NonSerialized]
     public System.Random Rand = new();
 
     [Header("Prefabs")]

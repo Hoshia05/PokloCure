@@ -117,6 +117,7 @@ public class PlayerScript : MonoBehaviour
     private float _staminaRedlineValue;
 
     //버프 관리용 Dictionary
+    [System.NonSerialized]
     public Dictionary<ItemController, BuffObject> BuffDictionary = new();
 
     private CharacterBase _selectedCharacter;
@@ -197,6 +198,7 @@ public class PlayerScript : MonoBehaviour
     [SerializeField]
     private float _cursorDistance;
 
+    [System.NonSerialized]
     public Coroutine DamageCoroutine;
 
     public bool IsPaused;
@@ -312,6 +314,9 @@ public class PlayerScript : MonoBehaviour
 
     public void UpdateInfoUI()
     {
+        if (CharacterInfoUIScript.Instance == null)
+            return;
+
         CharacterInfoUIScript.Instance.SetCharacterPortrait(_selectedCharacter.CharacterPortrait);
         CharacterInfoUIScript.Instance.SetCharacterName(_selectedCharacter.CharacterName);
         CharacterInfoUIScript.Instance.SetHP(_characterCurrentHP, _currentCharacterMaxHP);
@@ -474,6 +479,7 @@ public class PlayerScript : MonoBehaviour
 
     private void ApplyBuffs()
     {
+        float prevMaxHP = _currentCharacterMaxHP;
         _currentAttackMultiplier = _selectedCharacter.AttackMultiplier;
         _currentCharacterMaxHP = _selectedCharacter.Health;
         _currentSpeedMultiplier = _selectedCharacter.SpeedMultiplier;
@@ -523,8 +529,18 @@ public class PlayerScript : MonoBehaviour
             _meleeCooldownBuff -= buff.MeleeCooldownBuff;
         }
 
+        if (_currentCharacterMaxHP > prevMaxHP)
+        {
+            _characterCurrentHP = Mathf.Min(_characterCurrentHP + (_currentCharacterMaxHP - prevMaxHP), _currentCharacterMaxHP);
+        }
+        else if (_characterCurrentHP > _currentCharacterMaxHP)
+        {
+            _characterCurrentHP = _currentCharacterMaxHP;
+        }
 
         onMaxHPChange.Invoke(CurrentCharacterMaxHP);
+        if (HPBar.Instance != null)
+            HPBar.Instance.UpdateHP(_characterCurrentHP);
         onStatChange.Invoke();
     }
 

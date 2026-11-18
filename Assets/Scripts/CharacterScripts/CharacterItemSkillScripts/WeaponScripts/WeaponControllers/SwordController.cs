@@ -4,6 +4,10 @@ using UnityEngine;
 
 public class SwordController : ItemController
 {
+    private readonly Collider2D[] _hitBuffer = new Collider2D[128];
+    private ContactFilter2D _enemyFilter;
+    private bool _filterReady;
+
     protected override void Launch()
     {
         base.Launch();
@@ -25,52 +29,38 @@ public class SwordController : ItemController
 
     private Vector2 FindClosestEnemy()
     {
-        Collider2D[] hitColliders = Physics2D.OverlapCircleAll(transform.position, 10f, LayerMask.GetMask("Enemy"));
+        if (!_filterReady)
+        {
+            _enemyFilter = ContactFilter2D.noFilter;
+            _enemyFilter.SetLayerMask(LayerMask.GetMask("Enemy"));
+            _filterReady = true;
+        }
 
-        Vector2 BestDirection;
+        Vector3 origin = transform.position;
+        int hitCount = Physics2D.OverlapCircle(origin, 10f, _enemyFilter, _hitBuffer);
+
         EnemyScript BestEnemy = null;
-        float CurrentClosestDistance = 0;
+        float CurrentClosestSqrDistance = float.MaxValue;
 
-        if(hitColliders.Length == 0 )
+        for (int i = 0; i < hitCount; i++)
         {
-            BestDirection = PlayerControl.Instance.PlayerLineOfSight;
-        }
-        else
-        {
-            foreach(Collider2D collider in hitColliders)
+            Collider2D collider = _hitBuffer[i];
+            if (collider == null || !collider.CompareTag("Enemy") || !collider.TryGetComponent(out EnemyScript eScript))
+                continue;
+
+            float sqrDistance = (collider.transform.position - origin).sqrMagnitude;
+
+            if (BestEnemy == null || BestEnemy.EClass < eScript.EClass || (BestEnemy.EClass == eScript.EClass && sqrDistance <= CurrentClosestSqrDistance))
             {
-                if (collider.gameObject.CompareTag("Enemy") == false)
-                    continue;
-
-                GameObject enemy = collider.gameObject;
-                EnemyScript eScript = enemy.GetComponent<EnemyScript>();
-                float enemyDistance = (enemy.transform.position - transform.position).magnitude;
-
-                if (BestEnemy == null)
-                {
-                    BestEnemy = eScript;
-                    CurrentClosestDistance = enemyDistance;
-                }
-                else
-                {
-                    if(BestEnemy.EClass < eScript.EClass)
-                    {
-                        BestEnemy = eScript;
-                        CurrentClosestDistance = enemyDistance;
-                    }else if(BestEnemy.EClass == eScript.EClass && enemyDistance <= CurrentClosestDistance)
-                    {
-                        BestEnemy = eScript;
-                        CurrentClosestDistance = enemyDistance;
-                    }
-                }
-
-
+                BestEnemy = eScript;
+                CurrentClosestSqrDistance = sqrDistance;
             }
-
-            BestDirection = (BestEnemy.transform.position - transform.position).normalized;
         }
 
-        return BestDirection;
+        if (BestEnemy == null)
+            return PlayerControl.Instance.PlayerLineOfSight;
+
+        return (BestEnemy.transform.position - origin).normalized;
     }
 
     protected override void Level2Effect()
