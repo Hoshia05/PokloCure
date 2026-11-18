@@ -116,6 +116,16 @@ public class StageManager : MonoBehaviour
     private SimplePool _criticalDamagePopupPool;
     private SimplePool _enemyHitAnimationPool;
 
+    private struct DamagePopupRefs
+    {
+        public TextMeshProUGUI Text;
+        public Transform TextTransform;
+        public Rigidbody2D Body;
+    }
+
+    private readonly Dictionary<GameObject, DamagePopupRefs> _damagePopupRefs = new();
+    private static readonly WaitForSeconds _damagePopupWait = new(0.5f);
+
     [Header("Enemy Related")]
     [SerializeField]
     private int _swarmCoefficient = 15;
@@ -308,12 +318,29 @@ public class StageManager : MonoBehaviour
 
     private void DamageUIPoolCreate()
     {
-
         GameObject damageUIObjectPoolParent = new GameObject("damageUIObjectPoolParent");
 
         // 처음 50개씩, 최대 150개씩
-        _damagePopupPool = new SimplePool(GameManager.Instance.DamagePopUpPrefab, damageUIObjectPoolParent.transform, 50, 150);
-        _criticalDamagePopupPool = new SimplePool(GameManager.Instance.CriticalDamagePopUpPrefab, damageUIObjectPoolParent.transform, 50, 150);
+        _damagePopupPool = new SimplePool(GameManager.Instance.DamagePopUpPrefab, damageUIObjectPoolParent.transform, 50, 150, CacheDamagePopup);
+        _criticalDamagePopupPool = new SimplePool(GameManager.Instance.CriticalDamagePopUpPrefab, damageUIObjectPoolParent.transform, 50, 150, CacheDamagePopup);
+    }
+
+    private void CacheDamagePopup(GameObject popup)
+    {
+        Transform child = popup.transform.GetChild(0);
+        TextMeshProUGUI tmp = child.GetComponent<TextMeshProUGUI>();
+        if (tmp != null)
+            tmp.raycastTarget = false;
+
+        if (popup.TryGetComponent(out GraphicRaycaster raycaster))
+            raycaster.enabled = false;
+
+        _damagePopupRefs[popup] = new DamagePopupRefs
+        {
+            Text = tmp,
+            TextTransform = child,
+            Body = child.GetComponent<Rigidbody2D>()
+        };
     }
 
     public void GetDamageUIFromPool(Vector2 position, float DamageValue, bool isCritical)
@@ -326,22 +353,20 @@ public class StageManager : MonoBehaviour
         DamagePopup.SetActive(true);
         DamagePopup.transform.position = position;
 
-        TextMeshProUGUI tmp = DamagePopup.transform.GetChild(0).GetComponent<TextMeshProUGUI>();
-        tmp.text = DamageValue.ToString();
-
-        tmp.gameObject.transform.localPosition = Vector2.zero;
-
-        Rigidbody2D tmpRB = tmp.GetComponent<Rigidbody2D>();
+        DamagePopupRefs refs = _damagePopupRefs[DamagePopup];
+        refs.Text.text = DamageValue.ToString();
+        refs.TextTransform.localPosition = Vector2.zero;
 
         double jumpRange = (GameManager.Instance.Rand.NextDouble() - 0.5) * 2;
         Vector2 direction = new Vector2((float)jumpRange, 1);
 
         float force = isCritical ? 200 : 150;
 
-        tmpRB.AddForce(direction * force);
+        refs.Body.linearVelocity = Vector2.zero;
+        refs.Body.angularVelocity = 0f;
+        refs.Body.AddForce(direction * force);
 
         StartCoroutine(DeactivateTimer(DamagePopup));
-
     }
 
     private void EnemyHitAnimationpoolCreate()
@@ -368,7 +393,7 @@ public class StageManager : MonoBehaviour
 
     IEnumerator DeactivateTimer(GameObject deactiveObject)
     {
-        yield return new WaitForSeconds(0.5f);
+        yield return _damagePopupWait;
 
         PooledObject.ReleaseOrDeactivate(deactiveObject);
     }
