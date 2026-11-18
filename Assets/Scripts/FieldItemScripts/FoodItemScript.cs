@@ -16,9 +16,9 @@ public class FoodItemScript : FieldItemBase
     {
         if (collision.gameObject.CompareTag("Player"))
         {
-            GameObject player = collision.gameObject;
-            PlayerScript script = player.GetComponent<PlayerScript>();
-            script.HealHP(_foodData.HealValue, _foodData.IsBasicBurger);
+            PlayerScript script = PlayerScript.Instance;
+            if (script != null)
+                script.HealHP(_foodData.HealValue, _foodData.IsBasicBurger);
 
             Destroy(gameObject);
         }

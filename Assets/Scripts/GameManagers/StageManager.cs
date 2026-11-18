@@ -107,10 +107,12 @@ public class StageManager : MonoBehaviour
 
     private List<EnemyBase> _enemyList;
     private Dictionary<EnemyBase, SimplePool> _enemyPool = new();
+    private readonly Dictionary<GameObject, EnemyScript> _enemyScriptByObject = new();
     private Dictionary<EnemyBase, List<EnemyScript>> _enemyScriptsByType = new();
     private Dictionary<EnemyClass, List<EnemyBase>> _enemyTypesByClass = new();
     private Dictionary<EnemyClass, float> _classBuffMultiplier = new();
     private SimplePool _expItemPool;
+    private readonly Dictionary<GameObject, ExpItemScript> _expScripts = new();
     private SimplePool _moneyItemPool;
     private SimplePool _damagePopupPool;
     private SimplePool _criticalDamagePopupPool;
@@ -259,6 +261,7 @@ public class StageManager : MonoBehaviour
             SimplePool pool = new SimplePool(GameManager.Instance.EnemyPrefab, enemyObjectPoolParent.transform, prewarm, int.MaxValue, newEnemy =>
             {
                 EnemyScript enemyScript = newEnemy.GetComponent<EnemyScript>();
+                _enemyScriptByObject[newEnemy] = enemyScript;
                 enemyScript.InitializeWithSO(enemyData);
                 // 나중에 만들어진 적도 현재 강화 단계를 적용
                 enemyScript.SetBuffMultiplier(GetClassBuffMultiplier(enemyData.EnemyClass));
@@ -280,7 +283,8 @@ public class StageManager : MonoBehaviour
         GameObject expObjectPoolParent = new GameObject("expObjectPoolParent");
 
         // 필요할 때 늘어나는 풀: 처음 500개, 최대 4000개 (기존 상한 유지)
-        _expItemPool = new SimplePool(GameManager.Instance.ExpItemPrefab, expObjectPoolParent.transform, 500, 4000);
+        _expItemPool = new SimplePool(GameManager.Instance.ExpItemPrefab, expObjectPoolParent.transform, 500, 4000,
+            go => _expScripts[go] = go.GetComponent<ExpItemScript>());
     }
 
     public void GetEXPItemFromPool(Vector2 position, float expValue)
@@ -292,7 +296,7 @@ public class StageManager : MonoBehaviour
             return;
 
         expItem.transform.position = position;
-        expItem.GetComponent<ExpItemScript>().Activate(expValue);
+        _expScripts[expItem].Activate(expValue);
     }
 
     private void MoneyItemPoolCreate()
@@ -625,7 +629,7 @@ public class StageManager : MonoBehaviour
 
     private void SetEnemyActive(GameObject enemy)
     {
-        EnemyScript enemyScript = enemy.GetComponent<EnemyScript>();
+        EnemyScript enemyScript = _enemyScriptByObject[enemy];
         enemy.SetActive(true);
         enemyScript.ResetForSpawn();
         _currentEnemyCount++;

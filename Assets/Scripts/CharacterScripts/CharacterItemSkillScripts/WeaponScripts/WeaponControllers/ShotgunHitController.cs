@@ -5,6 +5,9 @@ using UnityEngine;
 public class ShotgunHitController : ItemController
 {
     private float _radius = 10f;
+    private readonly Collider2D[] _hitBuffer = new Collider2D[256];
+    private ContactFilter2D _enemyFilter;
+    private bool _filterReady;
 
     protected override void Launch()
     {
@@ -21,30 +24,24 @@ public class ShotgunHitController : ItemController
 
     private void Shockwave()
     {
-        Vector2 playerPosition = transform.position;
-
-        Collider2D[] Enemies = Physics2D.OverlapCircleAll(playerPosition, _radius);
-
-        if (Enemies.Length > 0)
+        if (!_filterReady)
         {
-            foreach (Collider2D enemy in Enemies)
-            {
-                GameObject enemyObject = enemy.gameObject;
-                if (enemyObject.CompareTag("Enemy"))
-                {
-                    Vector2 EnemyPosition = enemyObject.transform.position;
-
-                    Vector2 launchVector = (EnemyPosition - playerPosition).normalized;
-
-                    EnemyScript enemyScript = enemyObject.GetComponent<EnemyScript>();
-
-                    enemyScript.TakeDamage(_currentDamage, _currentKnockbackValue);
-
-                }
-
-            }
+            _enemyFilter = ContactFilter2D.noFilter;
+            _enemyFilter.SetLayerMask(LayerMask.GetMask("Enemy"));
+            _filterReady = true;
         }
 
+        Vector2 playerPosition = transform.position;
+        int hitCount = Physics2D.OverlapCircle(playerPosition, _radius, _enemyFilter, _hitBuffer);
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider2D enemy = _hitBuffer[i];
+            if (enemy != null && enemy.CompareTag("Enemy") && enemy.TryGetComponent(out EnemyScript enemyScript))
+            {
+                enemyScript.TakeDamage(_currentDamage, _currentKnockbackValue);
+            }
+        }
     }
 
     protected override void Level2Effect()

@@ -8,12 +8,18 @@ public class ExpItemScript : FieldItemBase
     [SerializeField]
     private float _expValue = 0;
 
+    private Collider2D _collider;
+
+    private void Awake()
+    {
+        _collider = GetComponent<Collider2D>();
+    }
+
     private void OnTriggerStay2D(Collider2D collision)
     {
         if (collision.gameObject.CompareTag("Player"))
         {
-            GameObject player = collision.gameObject;
-            PlayerScript script = player.GetComponent<PlayerScript>();
+            PlayerScript script = PlayerScript.Instance;
 
             if(script != null && !script.IsPaused)
             {
@@ -35,7 +41,7 @@ public class ExpItemScript : FieldItemBase
     {
         gameObject.SetActive(true);
         _expValue = expValue;
-        gameObject.GetComponent<Collider2D>().enabled = true;
+        _collider.enabled = true;
     }
 
 }

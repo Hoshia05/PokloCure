@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -11,7 +10,9 @@ public class SoundFXManager : MonoBehaviour
     [SerializeField] private AudioSource soundFXObject;
     [SerializeField] private AudioSource _backgroundAudio;
 
-    private List<AudioSource> _soundClipPool = new();
+    private readonly List<AudioSource> _soundClipPool = new(200);
+    private readonly Stack<AudioSource> _freeSources = new(200);
+    private readonly HashSet<AudioSource> _inPool = new();
 
     [Header("Global Sounds")]
     [SerializeField] private AudioClip _menuMusic;
@@ -58,6 +59,12 @@ public class SoundFXManager : MonoBehaviour
     private void OnSceneUnloaded(Scene scene)
     {
         StopAllCoroutines();
+        for (int i = 0; i < _soundClipPool.Count; i++)
+        {
+            AudioSource src = _soundClipPool[i];
+            if (src != null && src.gameObject.activeSelf)
+                ReleaseAudioSource(src);
+        }
     }
 
     private void PlayBackgroundMusic(string CurrentSceneName)
@@ -87,35 +94,54 @@ public class SoundFXManager : MonoBehaviour
 
     private void CreateSoundClipPool()
     {
-        GameObject soundObjectPoolParent = new GameObject("soundObjectPoolParent");
+        if (_soundClipPool.Count > 0)
+            return;
 
-        _soundClipPool = new();
+        GameObject soundObjectPoolParent = new GameObject("soundObjectPoolParent");
+        soundObjectPoolParent.transform.SetParent(transform, false);
+
         for (int i = 0; i < 200; i++)
         {
             AudioSource audioSource = Instantiate(soundFXObject, soundObjectPoolParent.transform);
             audioSource.gameObject.SetActive(false);
             _soundClipPool.Add(audioSource);
+            _freeSources.Push(audioSource);
+            _inPool.Add(audioSource);
         }
-
     }
 
     private AudioSource GetAudioSourceObjectFromPool()
     {
-        AudioSource audioSource = _soundClipPool.FirstOrDefault(x => x != null && !x.gameObject.activeSelf);
-        if (audioSource == null)
-            return null;               // 풀이 가득 참: 이번 사운드는 생략
-        audioSource.gameObject.SetActive(true);
+        while (_freeSources.Count > 0)
+        {
+            AudioSource audioSource = _freeSources.Pop();
+            _inPool.Remove(audioSource);
+            if (audioSource != null)
+            {
+                audioSource.gameObject.SetActive(true);
+                return audioSource;
+            }
+        }
+        return null;               // 풀이 가득 참: 이번 사운드는 생략
+    }
 
-        return audioSource;
+    private void ReleaseAudioSource(AudioSource audioSource)
+    {
+        if (audioSource == null || !_inPool.Add(audioSource))
+            return;
+
+        audioSource.gameObject.SetActive(false);
+        _freeSources.Push(audioSource);
     }
 
     IEnumerator DeactivateAudioSource(AudioSource audiosource, float clipLength)
     {
-        // 일시정지(timeScale = 0) 중에도 반환되도록 실시간 기준으로 대기
-        yield return new WaitForSecondsRealtime(clipLength);
+        // 일시정지(timeScale = 0) 중에도 반환되도록 실시간 기준으로 대기 (WaitForSecondsRealtime 할당 방지)
+        float endTime = Time.realtimeSinceStartup + clipLength;
+        while (Time.realtimeSinceStartup < endTime)
+            yield return null;
 
-        if (audiosource != null)
-            audiosource.gameObject.SetActive(false);
+        ReleaseAudioSource(audiosource);
     }
 
 

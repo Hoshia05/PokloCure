@@ -18,25 +18,38 @@ public class FieldItemBase : MonoBehaviour
 
     protected bool isPicked = false;
     private Transform _playerTransform;
+    private bool _startPosInitialized;
 
-    private Coroutine _floatCoroutine;
-
+    public bool IsPicked => isPicked;
 
     protected virtual void OnEnable()
     {
-        startPos = _itemSprite.transform.localPosition;
-        _floatCoroutine = StartCoroutine(FloatItem());
+        if (!_startPosInitialized)
+        {
+            startPos = _itemSprite.transform.localPosition;
+            _startPosInitialized = true;
+        }
+        else
+        {
+            _itemSprite.transform.localPosition = startPos;
+        }
     }
 
     protected virtual void OnDisable()
     {
         isPicked = false;
-
     }
 
     protected virtual void Update()
     {
-        TransformToPlayer();
+        if (isPicked)
+        {
+            TransformToPlayer();
+        }
+        else
+        {
+            FloatStep();
+        }
     }
 
     public void PickedByPlayer(Transform PlayerTransform)
@@ -46,14 +59,6 @@ public class FieldItemBase : MonoBehaviour
 
         isPicked = true;
         _playerTransform = PlayerTransform;
-
-        // 둥둥 뜨는 코루틴은 줍는 순간 한 번만 멈춘다
-        if (_floatCoroutine != null)
-        {
-            StopCoroutine(_floatCoroutine);
-            _floatCoroutine = null;
-        }
-
         _itemSprite.transform.localPosition = startPos;
     }
 
@@ -66,13 +71,11 @@ public class FieldItemBase : MonoBehaviour
                 transform.position = Vector2.MoveTowards(transform.position, _playerTransform.position, _movementSpeed * Time.deltaTime);
         }
     }
-    private IEnumerator FloatItem()
+
+    protected void FloatStep()
     {
-        while (true)
-        {
-            float newY = startPos.y + (Mathf.Sin(Time.time * floatSpeed) + 1)  * floatHeight;
-            _itemSprite.transform.localPosition = new Vector2(_itemSprite.transform.localPosition.x, newY);
-            yield return null;
-        }
+        float newY = startPos.y + (Mathf.Sin(Time.time * floatSpeed) + 1f) * floatHeight;
+        Vector3 localPos = _itemSprite.transform.localPosition;
+        _itemSprite.transform.localPosition = new Vector2(localPos.x, newY);
     }
 }

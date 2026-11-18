@@ -9,6 +9,10 @@ public class YRSkill1Controller : ItemController
 
     private float _launchForce = 10f;
 
+    private readonly Collider2D[] _hitBuffer = new Collider2D[256];
+    private ContactFilter2D _enemyFilter;
+    private bool _filterReady;
+
     protected override void Awake()
     {
         base.Awake();
@@ -47,23 +51,26 @@ public class YRSkill1Controller : ItemController
 
     private void BurgerShockwave()
     {
+        if (!_filterReady)
+        {
+            _enemyFilter = ContactFilter2D.noFilter;
+            _enemyFilter.SetLayerMask(LayerMask.GetMask("Enemy"));
+            _filterReady = true;
+        }
+
         Vector2 playerPosition = transform.position;
         float radius = 10f;
 
-        // CircleCastAll은 거리 기본값이 무한대라 위쪽 전체를 훑는다. 반경 안만 검사한다.
-        Collider2D[] Enemies = Physics2D.OverlapCircleAll(playerPosition, radius);
+        // CircleCastAll은 거리 기본값이 무한대라 위쪽 전체를 훑는다. 반경 안의 Enemy 레이어만 무할당으로 검사한다.
+        int hitCount = Physics2D.OverlapCircle(playerPosition, radius, _enemyFilter, _hitBuffer);
 
-        foreach (Collider2D enemy in Enemies)
+        for (int i = 0; i < hitCount; i++)
         {
-            GameObject enemyObject = enemy.gameObject;
-            if (enemyObject.CompareTag("Enemy"))
+            Collider2D enemy = _hitBuffer[i];
+            if (enemy != null && enemy.CompareTag("Enemy") && enemy.TryGetComponent(out EnemyScript enemyScript))
             {
-                Vector2 EnemyPosition = enemyObject.transform.position;
-
-                Vector2 launchVector = (EnemyPosition - playerPosition).normalized;
-
-                EnemyScript enemyScript = enemyObject.GetComponent<EnemyScript>();
-
+                Vector2 enemyPosition = enemy.transform.position;
+                Vector2 launchVector = (enemyPosition - playerPosition).normalized;
                 enemyScript.Launch(launchVector * _launchForce);
             }
         }

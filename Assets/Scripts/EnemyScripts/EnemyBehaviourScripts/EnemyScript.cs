@@ -9,6 +9,7 @@ public class EnemyScript : MonoBehaviour
 
     protected GameObject _playerCharacter;
     protected Vector2 _playerPosition;
+    public Vector2 PlayerPosition => _playerPosition;
     protected Rigidbody2D _rb;
     protected Collider2D _collider;
     protected EnemyFSM _enemyFSM;
@@ -86,7 +87,10 @@ public class EnemyScript : MonoBehaviour
 
     protected void Start()
     {
-        _playerCharacter = GameObject.FindGameObjectWithTag("Player");
+        if (StageManager.Instance != null && StageManager.Instance.CurrentPlayer != null)
+            _playerCharacter = StageManager.Instance.CurrentPlayer.gameObject;
+        else
+            _playerCharacter = GameObject.FindGameObjectWithTag("Player");
     }
 
     // Update is called once per frame
@@ -204,9 +208,10 @@ public class EnemyScript : MonoBehaviour
 
     protected void UpdateLOS()
     {
-        _enemyLineOfSight = (_playerPosition - (Vector2)transform.position).normalized;
+        Vector2 toPlayer = _playerPosition - (Vector2)transform.position;
+        _enemyLineOfSight = toPlayer;
 
-        SpriteRenderer.flipX = _enemyLineOfSight.x > 0 ? false : true;
+        SpriteRenderer.flipX = toPlayer.x <= 0f;
     }
 
     public void ConductRangedAttack()
@@ -217,7 +222,7 @@ public class EnemyScript : MonoBehaviour
 
         float degreeDif = 360 / _projectileNum;
 
-        Vector2 direction = _enemyLineOfSight;
+        Vector2 direction = _enemyLineOfSight.normalized;
 
         GameObject projectile = Instantiate(RangedAttackProjectilePrefab, transform.position, Quaternion.identity);
         Rigidbody2D rb = projectile.GetComponent<Rigidbody2D>();
@@ -237,7 +242,7 @@ public class EnemyScript : MonoBehaviour
         if (!other.CompareTag("Player") || Time.time < _nextContactHitTime)
             return;
 
-        PlayerScript script = other.GetComponent<PlayerScript>();
+        PlayerScript script = PlayerScript.Instance;
         if (script == null)
             return;
 

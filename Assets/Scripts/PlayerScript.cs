@@ -810,8 +810,8 @@ public class PlayerScript : MonoBehaviour
     {
         if (!_eatFilterReady)
         {
-            _eatFilter = new ContactFilter2D();
-            _eatFilter.NoFilter();                                     // 트리거 콜라이더도 포함
+            // 트리거 콜라이더도 포함
+            _eatFilter = ContactFilter2D.noFilter;
             _eatFilter.SetLayerMask(LayerMask.GetMask("Default"));
             _eatFilterReady = true;
         }
@@ -822,7 +822,7 @@ public class PlayerScript : MonoBehaviour
         {
             Collider2D collider = _eatBuffer[i];
 
-            if (collider != null && collider.CompareTag("FieldItem") && collider.TryGetComponent(out FieldItemBase fieldItemBase))
+            if (collider != null && collider.CompareTag("FieldItem") && collider.TryGetComponent(out FieldItemBase fieldItemBase) && !fieldItemBase.IsPicked)
             {
                 fieldItemBase.PickedByPlayer(transform);
             }

@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using static UnityEngine.RuleTile.TilingRuleOutput;
 
 public class ChaseState: IEnemyState
 {
@@ -25,9 +24,11 @@ public class ChaseState: IEnemyState
         if (StageManager.Instance == null || StageManager.Instance.CurrentPlayer == null)
             return;
 
-        float distance = Vector2.Distance(_enemyFSM.transform.position, StageManager.Instance.CurrentPlayer.transform.position);
+        Vector2 enemyPos = _enemyFSM.transform.position;
+        Vector2 playerPos = _enemyScript.PlayerPosition;
+        float attackRange = _enemyScript.RangedAttackDistance;
 
-        if(distance < _enemyScript.RangedAttackDistance)
+        if (attackRange > 0f && (playerPos - enemyPos).sqrMagnitude < attackRange * attackRange)
         {
             _enemyFSM.TransitionToState(_enemyFSM.AttackState);
         }
@@ -35,10 +36,10 @@ public class ChaseState: IEnemyState
         {
             _enemyFSM.transform.position = _enemyScript.FreezePosition;
         }
-        else if(!_enemyScript.IsPatternSpawn)
+        else if (!_enemyScript.IsPatternSpawn)
         {
             float step = _enemyScript.CurrentMovementSpeed * Time.deltaTime;
-            _enemyFSM.transform.position = Vector2.MoveTowards(_enemyFSM.transform.position, StageManager.Instance.CurrentPlayer.transform.position, step);
+            _enemyFSM.transform.position = Vector2.MoveTowards(enemyPos, playerPos, step);
         }
     }
 
