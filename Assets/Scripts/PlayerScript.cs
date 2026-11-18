@@ -302,12 +302,15 @@ public class PlayerScript : MonoBehaviour
         _staminaRedlineValue = SelectedCharacter.StaminaRedlineValue;
 
         //set up basic weapon
-        GameObject NewWeapon = new GameObject(SelectedCharacter.BaseWeapon.ItemName);
-        NewWeapon.transform.parent = _basicWeaponSlot.transform;
-        NewWeapon.transform.localPosition = Vector3.zero;
+        if (SelectedCharacter.BaseWeapon != null && _basicWeaponSlot != null)
+        {
+            GameObject NewWeapon = new GameObject(SelectedCharacter.BaseWeapon.ItemName);
+            NewWeapon.transform.parent = _basicWeaponSlot.transform;
+            NewWeapon.transform.localPosition = Vector3.zero;
 
-        _basicWeapon = NewWeapon.AddComponent(SelectedCharacter.BaseWeapon.ControllerType) as ItemController;
-        _basicWeapon.SetWithSO(SelectedCharacter.BaseWeapon);
+            _basicWeapon = NewWeapon.AddComponent(SelectedCharacter.BaseWeapon.ControllerType) as ItemController;
+            _basicWeapon.SetWithSO(SelectedCharacter.BaseWeapon);
+        }
 
         UpdateInfoUI();
     }
@@ -574,7 +577,7 @@ public class PlayerScript : MonoBehaviour
 
     public ItemController CheckItemPossession(ItemSO item)
     {
-        if (_basicWeapon.ItemData == item)
+        if (_basicWeapon != null && _basicWeapon.ItemData == item)
         {
             return _basicWeapon;
         }

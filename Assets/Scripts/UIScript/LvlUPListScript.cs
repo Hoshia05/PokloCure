@@ -1,11 +1,14 @@
 ﻿using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
+using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class LvlUPListScript : MonoBehaviour
 {
     private const int _itemMaxCount = 4;
+    public const int BaseRerollCost = 25;
+    public const int RerollCostStep = 25;
 
     [SerializeField]
     private GameObject _lvlUpChoicePrefab;
@@ -13,11 +16,86 @@ public class LvlUPListScript : MonoBehaviour
     private GameObject _itemListBase;
 
     private List<GameObject> _itemList = new();
-
     private List<ItemSO> exemptList;
+
+    private int _currentRerollCost = BaseRerollCost;
+    public int CurrentRerollCost => _currentRerollCost;
+
+    private Button _rerollButton;
+    private TextMeshProUGUI _rerollButtonText;
+    private bool _buttonsInitialized;
+
+    public void ResetRerollCost()
+    {
+        _currentRerollCost = BaseRerollCost;
+    }
+
+    public bool TryReroll()
+    {
+        if (StageManager.Instance == null || StageManager.Instance.CoinCount < _currentRerollCost)
+            return false;
+
+        StageManager.Instance.GainCoins(-_currentRerollCost);
+        _currentRerollCost += RerollCostStep;
+        CreateLvlUpList();
+        return true;
+    }
+
+    private void EnsureActionButtons()
+    {
+        if (_buttonsInitialized)
+            return;
+
+        _buttonsInitialized = true;
+
+        Transform quitTransform = transform.Find("Quit");
+        if (quitTransform == null)
+            return;
+
+        TextMeshProUGUI quitText = quitTransform.GetComponentInChildren<TextMeshProUGUI>();
+        if (quitText != null)
+            quitText.text = $"포기 (+{StageManager.SkipCoinReward}G)";
+
+        GameObject rerollObj = Instantiate(quitTransform.gameObject, transform);
+        rerollObj.name = "Reroll";
+
+        RectTransform quitRect = quitTransform.GetComponent<RectTransform>();
+        RectTransform rerollRect = rerollObj.GetComponent<RectTransform>();
+        if (quitRect != null && rerollRect != null)
+        {
+            rerollRect.anchorMin = new Vector2(0.55f, quitRect.anchorMin.y);
+            rerollRect.anchorMax = new Vector2(0.55f, quitRect.anchorMax.y);
+            rerollRect.anchoredPosition = quitRect.anchoredPosition;
+            rerollRect.sizeDelta = quitRect.sizeDelta;
+        }
+
+        _rerollButton = rerollObj.GetComponent<Button>();
+        if (_rerollButton != null)
+        {
+            _rerollButton.onClick = new Button.ButtonClickedEvent();
+            _rerollButton.onClick.AddListener(() =>
+            {
+                if (StageManager.Instance != null)
+                    StageManager.Instance.LevelUpReroll();
+            });
+        }
+
+        _rerollButtonText = rerollObj.GetComponentInChildren<TextMeshProUGUI>();
+    }
+
+    private void RefreshRerollButtonState()
+    {
+        if (_rerollButtonText != null)
+            _rerollButtonText.text = $"리롤 ({_currentRerollCost}G)";
+
+        if (_rerollButton != null && StageManager.Instance != null)
+            _rerollButton.interactable = StageManager.Instance.CoinCount >= _currentRerollCost && _itemList.Count > 0;
+    }
 
     public void CreateLvlUpList()
     {
+        EnsureActionButtons();
+
         if (_itemList.Count != 0)
             DeleteList();
 
@@ -25,21 +103,17 @@ public class LvlUPListScript : MonoBehaviour
         exemptList = new List<ItemSO>(StageManager.Instance.ItemExemptList);
 
         int count = 0;
-        
-        while(count < _itemMaxCount)
+
+        while (count < _itemMaxCount)
         {
-
-            //stage manager랑 exemptList 체크하는게 중복됨. 사용하는데 문제는 없는데 나중에 클린업 하자...
-
             ItemSO itemSkillSO = GameManager.Instance.GetRandomItem(exemptList);
 
-            if(itemSkillSO == null)
+            if (itemSkillSO == null)
             {
                 break;
             }
 
             int nextLevel = PlayerScript.Instance.CheckItemPossessionLevel(itemSkillSO);
-
 
             GameObject ListObject = Instantiate(_lvlUpChoicePrefab, _itemListBase.transform);
             LvlUpChoiceScript lvlUpChoiceScript = ListObject.GetComponent<LvlUpChoiceScript>();
@@ -51,6 +125,7 @@ public class LvlUPListScript : MonoBehaviour
         }
 
         exemptList = new();
+        RefreshRerollButtonState();
 
         if (_itemList.Count == 0)
         {
@@ -64,8 +139,12 @@ public class LvlUPListScript : MonoBehaviour
     {
         foreach (GameObject ListObject in _itemList)
         {
-            Destroy(ListObject);
+            if (Application.isPlaying)
+                Destroy(ListObject);
+            else
+                DestroyImmediate(ListObject);
         }
-    }
 
+        _itemList.Clear();
+    }
 }

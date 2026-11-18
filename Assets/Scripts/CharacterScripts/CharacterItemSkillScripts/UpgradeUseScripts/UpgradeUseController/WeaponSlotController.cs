@@ -4,12 +4,20 @@ using UnityEngine;
 
 public class WeaponSlotController : ItemController
 {
-    // Start is called before the first frame update
+    private bool _initializedSlot;
 
-    private void Start()
+    protected override void ApplyStats()
     {
-        _currentLevel = PlayerScript.Instance.WeaponSlotCount;
-        LevelUp();
+        if (!_initializedSlot && PlayerScript.Instance != null)
+        {
+            _initializedSlot = true;
+            _currentLevel = PlayerScript.Instance.WeaponSlotCount + 1;
+            LevelUpEffect();
+        }
+    }
+
+    protected override void Update()
+    {
     }
 
     protected override void LevelUpEffect()

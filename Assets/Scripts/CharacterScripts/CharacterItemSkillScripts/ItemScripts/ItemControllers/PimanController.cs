@@ -17,6 +17,10 @@ public class PimanController : ItemController
 
     }
 
+    protected override void Update()
+    {
+    }
+
     protected override void LevelUpEffect()
     {
         ApplyHPBuff();

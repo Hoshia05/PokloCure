@@ -29,6 +29,12 @@ public class EnemyFSM : MonoBehaviour
             currentState.UpdateState();
     }
 
+    public void ResetState()
+    {
+        if (ChaseState != null)
+            currentState = ChaseState;
+    }
+
     public void TransitionToState(IEnemyState nextState)
     {
         // Transition to the new state

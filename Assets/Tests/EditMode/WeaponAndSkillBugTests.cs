@@ -116,6 +116,8 @@ public class WeaponAndSkillBugTests
         Component stage = _hostGo.AddComponent(stageType);
         SetStaticField(stageType, "Instance", stage);
         SetField(stage, "onEnemyKilled", new UnityEvent());
+        Component coinTmp = _hostGo.AddComponent(Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro"));
+        SetField(stage, "_coinCountText", coinTmp);
 
         Component control = _hostGo.AddComponent(controlType);
         SetStaticField(controlType, "Instance", control);
@@ -123,6 +125,8 @@ public class WeaponAndSkillBugTests
         SetStaticField(GetGameType("BuffUIScript"), "Instance", null);
         SetStaticField(GetGameType("CharacterInfoUIScript"), "Instance", null);
         SetStaticField(GetGameType("HPBar"), "Instance", null);
+        SetStaticField(GetGameType("ExperienceBar"), "Instance", null);
+        SetStaticField(GetGameType("ItemSlotScript"), "Instance", null);
     }
 
     [TearDown]
@@ -132,6 +136,8 @@ public class WeaponAndSkillBugTests
         SetStaticField(GetGameType("StageManager"), "Instance", null);
         SetStaticField(GetGameType("BuffUIScript"), "Instance", null);
         SetStaticField(GetGameType("PlayerControl"), "Instance", null);
+        SetStaticField(GetGameType("ExperienceBar"), "Instance", null);
+        SetStaticField(GetGameType("ItemSlotScript"), "Instance", null);
         if (_hostGo != null)
             UnityEngine.Object.DestroyImmediate(_hostGo);
     }
@@ -333,5 +339,183 @@ public class WeaponAndSkillBugTests
         IList itemRefs = (IList)GetField(slotScript, "_itemSlotRefs");
         Assert.AreEqual(3, weaponRefs.Count, "Should cache 3 weapon slot component refs");
         Assert.AreEqual(3, itemRefs.Count, "Should cache 3 utility slot component refs");
+    }
+
+    [Test]
+    public void StageManager_LevelUpSkip_GrantsSkipCoinReward()
+    {
+        Component stage = (Component)GetGameType("StageManager").GetField("Instance").GetValue(null);
+        GameObject lvlUpUi = new GameObject("LevelUpUI");
+        lvlUpUi.transform.SetParent(_hostGo.transform);
+        lvlUpUi.SetActive(false);
+        SetField(stage, "_levelUPUI", lvlUpUi);
+
+        GameObject expBarGo = new GameObject("ExpBar");
+        expBarGo.transform.SetParent(_hostGo.transform);
+        expBarGo.AddComponent<UnityEngine.UI.Slider>();
+        Component expTmp = expBarGo.AddComponent(Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro"));
+        Component expBar = expBarGo.AddComponent(GetGameType("ExperienceBar"));
+        SetField(expBar, "_lvlText", expTmp);
+        CallMethod(expBar, "Awake");
+
+        Assert.AreEqual(0, (int)GetGameType("StageManager").GetProperty("CoinCount").GetValue(stage));
+        CallMethod(stage, "LevelUpSkip");
+        Assert.AreEqual(25, (int)GetGameType("StageManager").GetProperty("CoinCount").GetValue(stage), "Skipping level-up should grant 25 coins");
+    }
+
+    [Test]
+    public void LvlUPListScript_TryReroll_DeductsEscalatingCoinCost()
+    {
+        Component stage = (Component)GetGameType("StageManager").GetField("Instance").GetValue(null);
+        Component gm = _hostGo.AddComponent(GetGameType("GameManager"));
+        SetStaticField(GetGameType("GameManager"), "Instance", gm);
+
+        ScriptableObject itemSo = CreateItemSO(weaponTypeInt: 2);
+        SetField(itemSo, "ItemDescription", new System.Collections.Generic.List<string> { "desc" });
+        SetField(itemSo, "ItemMaxLevel", 1);
+        SetField(itemSo, "Priority", 1);
+
+        Type listType = typeof(System.Collections.Generic.List<>).MakeGenericType(GetGameType("ItemSO"));
+        IList itemList = (IList)Activator.CreateInstance(listType);
+        itemList.Add(itemSo);
+        SetField(gm, "ItemList", itemList);
+
+        GameObject choicePrefab = new GameObject("ChoicePrefab");
+        choicePrefab.transform.SetParent(_hostGo.transform);
+        Component choiceComp = choicePrefab.AddComponent(GetGameType("LvlUpChoiceScript"));
+        Type tmpType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro");
+        GameObject textChild = new GameObject("Texts");
+        textChild.transform.SetParent(choicePrefab.transform);
+        Component nameTmp = textChild.AddComponent(tmpType);
+        GameObject typeChild = new GameObject("Type");
+        typeChild.transform.SetParent(choicePrefab.transform);
+        Component typeTmp = typeChild.AddComponent(tmpType);
+        GameObject descChild = new GameObject("Desc");
+        descChild.transform.SetParent(choicePrefab.transform);
+        Component descTmp = descChild.AddComponent(tmpType);
+        GameObject costChild = new GameObject("Cost");
+        costChild.transform.SetParent(choicePrefab.transform);
+        costChild.AddComponent(tmpType);
+        UnityEngine.UI.Image iconImg = choicePrefab.AddComponent<UnityEngine.UI.Image>();
+        SetField(choiceComp, "_itemName", nameTmp);
+        SetField(choiceComp, "_type", typeTmp);
+        SetField(choiceComp, "_itemDescription", descTmp);
+        SetField(choiceComp, "_itemCostObject", costChild);
+        SetField(choiceComp, "_itemIcon", iconImg);
+
+        GameObject lvlUpUi = new GameObject("LevelUpUI");
+        lvlUpUi.transform.SetParent(_hostGo.transform);
+        Component lvlUpList = lvlUpUi.AddComponent(GetGameType("LvlUPListScript"));
+        SetField(lvlUpList, "_itemListBase", lvlUpUi);
+        SetField(lvlUpList, "_lvlUpChoicePrefab", choicePrefab);
+        SetField(stage, "_levelUPUI", lvlUpUi);
+        SetField(stage, "_lvlUpListScript", lvlUpList);
+
+        GameObject expBarGo = new GameObject("ExpBar");
+        expBarGo.transform.SetParent(_hostGo.transform);
+        expBarGo.AddComponent<UnityEngine.UI.Slider>();
+        Component expTmp = expBarGo.AddComponent(tmpType);
+        Component expBar = expBarGo.AddComponent(GetGameType("ExperienceBar"));
+        SetField(expBar, "_lvlText", expTmp);
+        CallMethod(expBar, "Awake");
+
+        try
+        {
+            CallMethod(stage, "GainCoins", 80);
+            CallMethod(lvlUpList, "ResetRerollCost");
+
+            bool first = (bool)CallMethod(lvlUpList, "TryReroll");
+            Assert.IsTrue(first, "First reroll (25G) should succeed with 80G");
+            Assert.AreEqual(55, (int)GetGameType("StageManager").GetProperty("CoinCount").GetValue(stage));
+
+            bool second = (bool)CallMethod(lvlUpList, "TryReroll");
+            Assert.IsTrue(second, "Second reroll (50G) should succeed with 55G");
+            Assert.AreEqual(5, (int)GetGameType("StageManager").GetProperty("CoinCount").GetValue(stage));
+
+            bool third = (bool)CallMethod(lvlUpList, "TryReroll");
+            Assert.IsFalse(third, "Third reroll (75G) should fail with 5G remaining");
+            Assert.AreEqual(5, (int)GetGameType("StageManager").GetProperty("CoinCount").GetValue(stage));
+        }
+        finally
+        {
+            CallMethod(lvlUpList, "DeleteList");
+            SetStaticField(GetGameType("GameManager"), "Instance", null);
+            UnityEngine.Object.DestroyImmediate(itemSo);
+        }
+    }
+
+    [Test]
+    public void EnemyScript_ResetForSpawn_ResetsEnemyFSMToChaseState_And_BuffScalesRangedDamage()
+    {
+        GameObject enemyGo = new GameObject("TestEnemy");
+        enemyGo.transform.SetParent(_hostGo.transform);
+        enemyGo.AddComponent<Rigidbody2D>();
+        enemyGo.AddComponent<CircleCollider2D>();
+        SpriteRenderer sr = enemyGo.AddComponent<SpriteRenderer>();
+
+        Component enemy = enemyGo.AddComponent(GetGameType("EnemyScript"));
+        Component fsm = enemyGo.AddComponent(GetGameType("EnemyFSM"));
+        SetField(enemy, "SpriteRenderer", sr);
+        CallMethod(enemy, "Awake");
+        CallMethod(fsm, "Awake");
+
+        ScriptableObject enemySo = ScriptableObject.CreateInstance(GetGameType("EnemyBase"));
+        SetField(enemySo, "HP", 50f);
+        SetField(enemySo, "SpeedMultiplier", 1f);
+        SetField(enemySo, "BodyDamage", 10f);
+        SetField(enemySo, "DropEXP", 5f);
+        SetField(enemySo, "SizeScale", 1f);
+        SetField(enemySo, "EnemyType", Enum.ToObject(GetGameType("EnemyType"), 1)); // RANGED
+        SetField(enemySo, "_rangedAttackDamage", 10f);
+        SetField(enemySo, "RangedAttackDistance", 6f);
+        SetField(enemySo, "RangedAttackCooltime", 3f);
+
+        CallMethod(enemy, "InitializeWithSO", enemySo);
+        CallMethod(fsm, "Start");
+
+        object chaseState = GetField(fsm, "ChaseState");
+        object attackState = GetField(fsm, "AttackState");
+        SetField(fsm, "currentState", attackState);
+
+        try
+        {
+            CallMethod(enemy, "ResetForSpawn");
+            Assert.AreSame(chaseState, GetField(fsm, "currentState"), "ResetForSpawn must reset EnemyFSM to ChaseState");
+
+            CallMethod(enemy, "BuffEnemy");
+            Assert.AreEqual(13.5f, (float)GetField(enemy, "_rangedAttackDamage"), 0.01f, "BuffEnemy must scale _rangedAttackDamage by _buffMultiplier");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(enemySo);
+        }
+    }
+
+    [Test]
+    public void WeaponSlotController_SetWithSO_ImmediatelyIncreasesWeaponSlotCount()
+    {
+        GameObject slotUiGo = new GameObject("SlotUI");
+        slotUiGo.transform.SetParent(_hostGo.transform);
+        Component slotUi = slotUiGo.AddComponent(GetGameType("ItemSlotScript"));
+        CallMethod(slotUi, "Awake");
+
+        GameObject slotPrefab = new GameObject("SlotPrefab");
+        slotPrefab.transform.SetParent(_hostGo.transform);
+        slotPrefab.AddComponent<UnityEngine.UI.Image>();
+        SetField(slotUi, "_weaponParent", slotUiGo);
+        SetField(slotUi, "_utilityParent", slotUiGo);
+        SetField(slotUi, "_weaponPrefab", slotPrefab);
+        SetField(slotUi, "_utilityPrefab", slotPrefab);
+
+        Component player = (Component)GetGameType("PlayerScript").GetField("Instance").GetValue(null);
+        SetField(player, "_weaponSlotCount", 3);
+        SetField(player, "_itemSlotCount", 3);
+
+        Component ctrl = _hostGo.AddComponent(GetGameType("WeaponSlotController"));
+        ScriptableObject so = CreateItemSO(weaponTypeInt: 2);
+        CallMethod(ctrl, "SetWithSO", so);
+
+        Assert.AreEqual(4, (int)GetGameType("PlayerScript").GetProperty("WeaponSlotCount").GetValue(player), "WeaponSlotCount should increase immediately in SetWithSO");
+        Assert.AreEqual(4, (int)GetGameType("ItemController").GetProperty("CurrentLevel").GetValue(ctrl), "WeaponSlotController CurrentLevel should match new slot count (4)");
     }
 }

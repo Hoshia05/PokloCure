@@ -16,6 +16,10 @@ public class BodyPillowController : ItemController
         InvokeRepeating("ReplenishShield", 0, 15f);
     }
 
+    protected override void Update()
+    {
+    }
+
     void ReplenishShield()
     {
         PlayerScript.Instance.SetShield(_shieldGain);

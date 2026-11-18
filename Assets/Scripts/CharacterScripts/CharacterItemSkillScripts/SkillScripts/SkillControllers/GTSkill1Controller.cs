@@ -12,6 +12,10 @@ public class GTSkill1Controller : ItemController
     {
         ApplyBuff();
     }
+
+    protected override void Update()
+    {
+    }
     protected override void LevelUpEffect()
     {
         ApplyBuff();

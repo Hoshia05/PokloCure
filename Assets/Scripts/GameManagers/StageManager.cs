@@ -75,6 +75,7 @@ public class StageManager : MonoBehaviour
     private Vector2 max;
 
     private const int ENEMYLIMIT = 3000;
+    public const int SkipCoinReward = 25;
 
     private float _currentTime = 0f;
     private int _killCount = 0;
@@ -876,6 +877,7 @@ public class StageManager : MonoBehaviour
         OpenCharacterInfoUI();
         _levelUPUI.SetActive(true);
         SetupItemExemptList();
+        _lvlUpListScript.ResetRerollCost();
         _lvlUpListScript.CreateLvlUpList();
     }
 
@@ -883,7 +885,23 @@ public class StageManager : MonoBehaviour
 
     public void LevelUpSkip()
     {
+        if (SoundFXManager.Instance != null)
+            SoundFXManager.Instance.PlayClickSound();
+
+        if (_lvlUpListScript != null)
+            _lvlUpListScript.DeleteList();
+
+        GainCoins(SkipCoinReward);
         PlayerScript.Instance.CheckLevelUp();
+    }
+
+    public void LevelUpReroll()
+    {
+        if (_lvlUpListScript != null && _lvlUpListScript.TryReroll())
+        {
+            if (SoundFXManager.Instance != null)
+                SoundFXManager.Instance.PlayClickSound();
+        }
     }
 
     public void LevelUpEventEnd()

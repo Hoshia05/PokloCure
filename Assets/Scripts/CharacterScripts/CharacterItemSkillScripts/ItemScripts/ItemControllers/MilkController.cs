@@ -16,6 +16,10 @@ public class MilkController : ItemController
         UpdateBuff();
     }
 
+    protected override void Update()
+    {
+    }
+
     protected override void LevelUpEffect()
     {
         _buff.AttackSizeBuff = _attackSizeAndNockBackBuff;

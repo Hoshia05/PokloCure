@@ -22,6 +22,10 @@ public class YRSkill1Controller : ItemController
         PlayerScript.Instance.onEatBurger.AddListener(onEatBurger);
     }
 
+    protected override void Update()
+    {
+    }
+
     private void onEatBurger()
     {
         if(_buffStack < _maxStack)

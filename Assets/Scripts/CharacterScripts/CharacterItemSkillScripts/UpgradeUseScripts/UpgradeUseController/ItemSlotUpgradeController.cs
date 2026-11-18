@@ -4,12 +4,20 @@ using UnityEngine;
 
 public class ItemSlotUpgradeController : ItemController
 {
-    // Start is called before the first frame update
+    private bool _initializedSlot;
 
-    private void Start()
+    protected override void ApplyStats()
     {
-        _currentLevel = PlayerScript.Instance.ItemSlotCount;
-        LevelUp();
+        if (!_initializedSlot && PlayerScript.Instance != null)
+        {
+            _initializedSlot = true;
+            _currentLevel = PlayerScript.Instance.ItemSlotCount + 1;
+            LevelUpEffect();
+        }
+    }
+
+    protected override void Update()
+    {
     }
 
     protected override void LevelUpEffect()

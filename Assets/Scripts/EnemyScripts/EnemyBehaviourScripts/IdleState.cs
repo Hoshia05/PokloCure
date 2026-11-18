@@ -71,6 +71,15 @@ public class AttackState : IEnemyState
 
     public void UpdateState()
     {
+        if (StageManager.Instance == null || StageManager.Instance.CurrentPlayer == null)
+            return;
+
+        if (_enemyScript.IsStunned)
+        {
+            _enemyFSM.transform.position = _enemyScript.FreezePosition;
+            return;
+        }
+
         _timer += Time.deltaTime;
 
         if (_timer >= _attackDuration)

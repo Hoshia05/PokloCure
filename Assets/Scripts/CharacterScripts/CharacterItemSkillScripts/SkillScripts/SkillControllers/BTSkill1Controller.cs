@@ -18,6 +18,10 @@ public class BTSkill1Controller : ItemController
         PlayerScript.Instance.onTakeDamage.AddListener(BuffPurge);
     }
 
+    protected override void Update()
+    {
+    }
+
     private void onKillEnemy()
     {
         if (_buffStack < _maxStack)

@@ -16,6 +16,10 @@ public class HeadphoneController : ItemController
         PlayerScript.Instance.OnDamageTakenBool += TriggerNegation;
     }
 
+    protected override void Update()
+    {
+    }
+
     private bool TriggerNegation()
     {
         int randomValue = GameManager.Instance.Rand.Next(1, 100);

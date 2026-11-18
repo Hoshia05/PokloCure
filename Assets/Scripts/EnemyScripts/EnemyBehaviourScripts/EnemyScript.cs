@@ -96,6 +96,9 @@ public class EnemyScript : MonoBehaviour
     // Update is called once per frame
     protected void Update()
     {
+        if (_isDying)
+            return;
+
         _playerPosition = _playerCharacter != null ? _playerCharacter.transform.position : transform.position;
         //if(!IsPatternSpawn && !IsStunned)
         //    Movement();
@@ -150,7 +153,7 @@ public class EnemyScript : MonoBehaviour
             //원거리 공격 관련
             RangedAttackProjectilePrefab = _enemyData.RangedAttackProjectilePrefab;
             _projectileNum = _enemyData._projectileNum;
-            _rangedAttackDamage = _enemyData._rangedAttackDamage;
+            _rangedAttackDamage = _enemyData._rangedAttackDamage * _buffMultiplier;
             _rangedAttackDistance = _enemyData.RangedAttackDistance;
             _rangedAttackCooltime = _enemyData.RangedAttackCooltime;
 
@@ -182,6 +185,8 @@ public class EnemyScript : MonoBehaviour
         if (_initialized)
             ApplyStats();
         _currentHP = _currentMaxHP;
+        if (_enemyFSM != null)
+            _enemyFSM.ResetState();
     }
 
     public void SetForPatternSpawn(SpawnType type)
@@ -219,10 +224,6 @@ public class EnemyScript : MonoBehaviour
     public void ConductRangedAttack()
     {
         if(_projectileNum == 0) return;
-
-        float startOffset = GameManager.Instance.Rand.Next(30);
-
-        float degreeDif = 360 / _projectileNum;
 
         Vector2 direction = _enemyLineOfSight.normalized;
 

@@ -11,6 +11,10 @@ public class HPUpgradeController : ItemController
         ApplyBuff();
     }
 
+    protected override void Update()
+    {
+    }
+
 
     protected override void LevelUpEffect()
     {
