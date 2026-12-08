@@ -20,7 +20,7 @@ public class ChracterSelectionDescriptionScript : MonoBehaviour
 
     public void UpdateYeomRock()
     {
-        _descriptionText.text = "??? ?? ???? ??? ??????.";
+        _descriptionText.text = "염록은 권총을 든 사수입니다. 조준 방향으로 총알을 연사하며 싸웁니다.";
     }
 
     public void UpdateLeftSelect()

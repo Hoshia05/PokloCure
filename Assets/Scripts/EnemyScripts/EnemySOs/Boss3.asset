@@ -26,3 +26,4 @@ MonoBehaviour:
   AttackCooltime: 0.5
   CriticalChance: 0
   DropEXP: 1000
+  SizeScale: 3
