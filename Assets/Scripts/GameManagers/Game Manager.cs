@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -36,6 +36,7 @@ public class GameManager : MonoBehaviour
     private CharacterBase _greenTiger;
     [SerializeField]
     private CharacterBase _blueTiger;
+    [SerializeField] private CharacterBase _yeomRock;
 
     [Header("디버그용")]
     [SerializeField]
@@ -125,6 +126,12 @@ public class GameManager : MonoBehaviour
     public void SelectGreenTiger()
     {
         _selectedCharacter = _greenTiger;
+        MoveToPlayScene();
+    }
+
+    public void SelectYeomRock()
+    {
+        _selectedCharacter = _yeomRock;
         MoveToPlayScene();
     }
 

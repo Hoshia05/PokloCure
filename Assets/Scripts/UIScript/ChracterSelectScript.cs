@@ -21,6 +21,12 @@ public class ChracterSelectScript : MonoBehaviour
         _greenTigerInitialColor = _greenTigerSprite.color;
     }
 
+    public void SelectYeomRock()
+    {
+        SoundFXManager.Instance.PlaySoundFXClip(_selectSound, transform, 1f);
+        GameManager.Instance.SelectYeomRock();
+    }
+
     public void SelectBlueTiger()
     {
         SoundFXManager.Instance.PlaySoundFXClip(_selectSound, transform, 1f);

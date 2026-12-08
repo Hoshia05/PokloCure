@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -16,6 +16,11 @@ public class ChracterSelectionDescriptionScript : MonoBehaviour
     public void UpdateDefault()
     {
         _descriptionText.text = "호랭이를 선택하세요";
+    }
+
+    public void UpdateYeomRock()
+    {
+        _descriptionText.text = "??? ?? ???? ??? ??????.";
     }
 
     public void UpdateLeftSelect()

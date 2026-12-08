@@ -1,4 +1,4 @@
-﻿using Cinemachine;
+using Cinemachine;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -77,6 +77,16 @@ public class StageManager : MonoBehaviour
     private const int ENEMYLIMIT = 3000;
     public const int SkipCoinReward = 25;
 
+    [System.Serializable]
+    public class BossWave
+    {
+        public float TimeSeconds;
+        public EnemyBase Boss;
+        public float Multiplier = 1f;
+    }
+
+    [SerializeField] private List<BossWave> _bossWaves = new();
+    private readonly HashSet<int> _spawnedBossWaves = new();
     private float _currentTime = 0f;
     private int _killCount = 0;
 
@@ -229,6 +239,26 @@ public class StageManager : MonoBehaviour
     private void Update()
     {
         _currentTime += Time.deltaTime;
+        for (int i = 0; i < _bossWaves.Count; i++)
+        {
+            var wave = _bossWaves[i];
+            if (!_spawnedBossWaves.Contains(i) && wave != null && wave.Boss != null &&
+                _currentTime >= wave.TimeSeconds && TrySpawnBoss(wave))
+                _spawnedBossWaves.Add(i);
+        }
+    }
+
+    private bool TrySpawnBoss(BossWave wave)
+    {
+        if (_currentPlayer == null || GameManager.Instance.BossPrefab == null ||
+            !_spawnManager.TryGetPositionInPlayerRing(30f, 20f, out Vector2 position))
+            return false;
+        GameObject boss = Instantiate(GameManager.Instance.BossPrefab, position, Quaternion.identity);
+        BossScript script = boss.GetComponent<BossScript>();
+        script.InitializeWithSO(wave.Boss);
+        script.SetBuffMultiplier(wave.Multiplier);
+        _currentEnemyCount++;
+        return true;
     }
 
     private void EnemyObjectPoolCreate()
