@@ -416,6 +416,17 @@ public class PlayerScript : MonoBehaviour
 
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // 플레이테스트 전용 (StageManager 단축키 F4, F5)
+    [System.NonSerialized]
+    public bool DevInvulnerable;
+
+    public void DevLevelUp()
+    {
+        GainEXP(_expRequirement);
+    }
+#endif
+
     private void CheckFull()
     {
         if(_characterCurrentHP >= _currentCharacterMaxHP)
@@ -726,6 +737,11 @@ public class PlayerScript : MonoBehaviour
 
         if (isInvulnerable)
             return;
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (DevInvulnerable)
+            return;
+#endif
 
         if (ResolveDamageNegation(OnDamageTakenBool))
             return;

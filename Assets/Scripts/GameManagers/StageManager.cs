@@ -246,7 +246,63 @@ public class StageManager : MonoBehaviour
                 _currentTime >= wave.TimeSeconds && TrySpawnBoss(wave))
                 _spawnedBossWaves.Add(i);
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        DevHotkeys();
+#endif
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // 플레이테스트 전용 단축키 (릴리스 빌드에는 포함되지 않는다)
+    // F1/F2/F3: 1~3번째 보스 5초 전으로 이동, F4: 무적 켜기/끄기, F5: 레벨업 한 번
+    private const float DevLeadSeconds = 5f;
+
+    // 시간은 앞으로만 이동한다. 건너뛴 보스는 이미 나온 것으로 처리하고,
+    // 밀린 적 강화는 UpdateTimer가 0.3초마다 하나씩 따라잡는다.
+    public bool DevSkipToBossWave(int index)
+    {
+        if (index < 0 || index >= _bossWaves.Count)
+            return false;
+
+        float milestone = _bossWaves[index].TimeSeconds;
+
+        if (milestone - DevLeadSeconds <= _currentTime)
+            return false;
+
+        for (int i = 0; i < _bossWaves.Count; i++)
+        {
+            if (_bossWaves[i].TimeSeconds < milestone)
+                _spawnedBossWaves.Add(i);
+        }
+
+        _currentTime = milestone - DevLeadSeconds;
+        return true;
+    }
+
+    private void DevHotkeys()
+    {
+        var keyboard = UnityEngine.InputSystem.Keyboard.current;
+
+        if (keyboard == null || _gamePaused || _currentPlayer == null)
+            return;
+
+        if (keyboard.f1Key.wasPressedThisFrame)
+            DevSkipToBossWave(0);
+        else if (keyboard.f2Key.wasPressedThisFrame)
+            DevSkipToBossWave(1);
+        else if (keyboard.f3Key.wasPressedThisFrame)
+            DevSkipToBossWave(2);
+        else if (keyboard.f4Key.wasPressedThisFrame)
+        {
+            _currentPlayer.DevInvulnerable = !_currentPlayer.DevInvulnerable;
+            GameObject prompt = Instantiate(_alertPromptPrefab);
+            prompt.GetComponent<AlertPromptScript>().ChangePrompt(_currentPlayer.DevInvulnerable ? "DEV 무적 ON" : "DEV 무적 OFF");
+            Destroy(prompt, 1.5f);
+        }
+        else if (keyboard.f5Key.wasPressedThisFrame)
+            _currentPlayer.DevLevelUp();
+    }
+#endif
 
     private bool TrySpawnBoss(BossWave wave)
     {
