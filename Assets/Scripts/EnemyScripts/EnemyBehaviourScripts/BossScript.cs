@@ -50,6 +50,7 @@ public class BossScript : EnemyScript
 
         Destroy(gameObject);
         StageManager.Instance.CurrentEnemyCount--;
+        StageManager.Instance.onEnemyKilled.Invoke();   // kill-based buffs (BTSkill1) count boss kills too
 
     }
 }
