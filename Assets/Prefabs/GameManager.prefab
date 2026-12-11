@@ -78,6 +78,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 9a66fbd8ca191cf4f9fa3bf0d9f007c9, type: 2}
   - {fileID: 11400000, guid: c02eda36682de2b4788dca43e9651ed7, type: 2}
   - {fileID: 11400000, guid: 2549f215c46eba34d9c5956b60eeee6b, type: 2}
+  - {fileID: 11400000, guid: dc6f63c680223864f8ba4eb1795eff6c, type: 2}
   DebugItemList:
   - {fileID: 11400000, guid: d411eec8657b7b74797c368ae4d4c8c0, type: 2}
   - {fileID: 11400000, guid: c516085273071da4d9d8b94ee3a6dab4, type: 2}
