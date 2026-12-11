@@ -16,6 +16,11 @@ using Object = UnityEngine.Object;
 public abstract class GameDriver
 {
     protected const float Step = 0.1f;   // game seconds per rendered frame
+    const float WaitTimeoutSeconds = 30f;
+    static readonly string[] PlayerPrefKeys = { "MasterVolume", "SoundFXVolume", "MusicVolume" };
+    readonly Dictionary<string, float> _savedPlayerPrefs = new();
+    float _originalTimeScale;
+    float _originalCaptureDeltaTime;
 
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
@@ -71,18 +76,20 @@ public abstract class GameDriver
     [UnitySetUp]
     public IEnumerator DriverSetUp()
     {
+        _originalTimeScale = Time.timeScale;
+        _originalCaptureDeltaTime = Time.captureDeltaTime;
+        _savedPlayerPrefs.Clear();
+        foreach (string key in PlayerPrefKeys)
+            if (PlayerPrefs.HasKey(key))
+                _savedPlayerPrefs[key] = PlayerPrefs.GetFloat(key);
         Time.timeScale = 1f;
         Time.captureDeltaTime = Step;
-        PlayerPrefs.Save();
         yield return null;
     }
 
     [UnityTearDown]
     public IEnumerator DriverTearDown()
     {
-        Time.timeScale = 1f;
-        Time.captureDeltaTime = 0f;
-
         // Leave nothing behind for the next test, including DontDestroyOnLoad singletons.
         Scene empty = SceneManager.CreateScene("empty-" + Guid.NewGuid().ToString("N"));
         SceneManager.SetActiveScene(empty);
@@ -98,22 +105,38 @@ public abstract class GameDriver
                 Object.Destroy(((Component)found).gameObject);
         }
         yield return null;
+
+        foreach (string key in PlayerPrefKeys)
+        {
+            if (_savedPlayerPrefs.TryGetValue(key, out float value)) PlayerPrefs.SetFloat(key, value);
+            else PlayerPrefs.DeleteKey(key);
+        }
+        PlayerPrefs.Save();
+        Time.captureDeltaTime = _originalCaptureDeltaTime;
+        Time.timeScale = _originalTimeScale;
     }
 
-    protected static IEnumerator WaitUntil(Func<bool> condition, float gameSeconds, string what)
+    protected static IEnumerator WaitUntil(Func<bool> condition, float gameSeconds, string what, float realtimeTimeoutSeconds = WaitTimeoutSeconds)
     {
         int frames = Mathf.CeilToInt(gameSeconds / Step) + 1;
+        double deadline = Time.realtimeSinceStartupAsDouble + realtimeTimeoutSeconds;
         while (!condition())
         {
             Assert.Greater(frames--, 0, "Timed out waiting for " + what);
+            Assert.Less(Time.realtimeSinceStartupAsDouble, deadline, "Realtime timeout waiting for " + what);
             yield return null;
         }
     }
 
-    protected static IEnumerator RunFor(float gameSeconds)
+    protected static IEnumerator RunFor(float gameSeconds, float realtimeTimeoutSeconds = WaitTimeoutSeconds)
     {
-        for (int i = 0; i < Mathf.CeilToInt(gameSeconds / Step); i++)
+        int frames = Mathf.CeilToInt(gameSeconds / Step);
+        double deadline = Time.realtimeSinceStartupAsDouble + realtimeTimeoutSeconds;
+        for (int i = 0; i < frames; i++)
+        {
+            Assert.Less(Time.realtimeSinceStartupAsDouble, deadline, "Realtime timeout during RunFor(" + gameSeconds + ")");
             yield return null;
+        }
     }
 
     protected static Button FindButton(string persistentMethod)
