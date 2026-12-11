@@ -33,7 +33,8 @@ public class BossBalanceTests : GameDriver
         foreach (var (item, level) in build)
         {
             Object so = list.First(o => o.name == item);
-            for (int i = 0; i < level; i++) Call(Player, "ObtainItemSkill", so);
+            int calls = item == "YeomRockGunSO" ? level - 1 : level;   // the starter weapon is already owned at level 1
+            for (int i = 0; i < calls; i++) Call(Player, "ObtainItemSkill", so);
         }
         yield return null;
 

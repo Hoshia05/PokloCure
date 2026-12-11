@@ -20,7 +20,7 @@ MonoBehaviour:
   EnemyDescription: "\uC784\uC2DC"
   isBossEnemy: 1
   EnemyType: 0
-  HP: 8000
+  HP: 6000
   SpeedMultiplier: 0.8
   BodyDamage: 15
   AttackCooltime: 0.5
