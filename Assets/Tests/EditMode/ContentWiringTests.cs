@@ -68,4 +68,43 @@ public class ContentWiringTests
         }
         finally { EditorSceneManager.CloseScene(scene, true); }
     }
+
+    static SerializedProperty LoadItemList()
+    {
+        var manager = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/GameManager.prefab");
+        var managerType = Type.GetType("GameManager, Assembly-CSharp");
+        return new SerializedObject(manager.GetComponent(managerType)).FindProperty("ItemList");
+    }
+
+    [Test]
+    public void ItemList_OffersYeomRockSkill_SoItAppearsInLevelUps()
+    {
+        var skill = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Scripts/CharacterScripts/CharacterItemSkillScripts/SkillScripts/SkillSOs/YRSkill1SO.asset");
+        if (skill == null)
+        {
+            string guid = System.Linq.Enumerable.First(AssetDatabase.FindAssets("YRSkill1SO t:ScriptableObject"));
+            skill = AssetDatabase.LoadAssetAtPath<ScriptableObject>(AssetDatabase.GUIDToAssetPath(guid));
+        }
+        Assert.NotNull(skill);
+        var items = LoadItemList();
+        bool found = false;
+        for (int i = 0; i < items.arraySize; i++)
+            found |= items.GetArrayElementAtIndex(i).objectReferenceValue == skill;
+        Assert.IsTrue(found, "YRSkill1SO (hamburger aura) is not in GameManager.ItemList");
+    }
+
+    [Test]
+    public void ItemList_EveryEntryIsPlayable()
+    {
+        var items = LoadItemList();
+        for (int i = 0; i < items.arraySize; i++)
+        {
+            var so = new SerializedObject(items.GetArrayElementAtIndex(i).objectReferenceValue);
+            string name = so.targetObject.name;
+            Assert.IsNotEmpty(so.FindProperty("ItemName").stringValue, name + ": no ItemName");
+            Assert.NotNull(so.FindProperty("ControllerScript").objectReferenceValue, name + ": no controller");
+            Assert.NotNull(so.FindProperty("ItemImage").objectReferenceValue, name + ": no icon");
+            Assert.AreEqual(so.FindProperty("ItemMaxLevel").intValue, so.FindProperty("ItemDescription").arraySize, name + ": description count != max level");
+        }
+    }
 }

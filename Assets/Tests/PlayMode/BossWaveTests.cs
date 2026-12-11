@@ -84,4 +84,22 @@ public class BossWaveTests : GameDriver
         Assert.IsFalse(boxUI.activeSelf);
         Assert.AreEqual(1f, Time.timeScale);
     }
+
+    [UnityTest]
+    public IEnumerator BossKill_FiresOnEnemyKilled()
+    {
+        yield return StartRun();
+        TakeOverInput();
+        ((Behaviour)Get(Player, "_basicWeapon")).enabled = false;
+        Set(Stage, "_currentTime", 298f);
+        yield return WaitUntil(() => { HealPlayer(); return Bosses().Count > 0; }, 5f, "Boss3");
+        Component boss = Bosses().Single();
+        boss.transform.position = (Vector2)Player.transform.position + Vector2.left * 12f;
+
+        int fired = 0;
+        ((UnityEngine.Events.UnityEvent)Get(Stage, "onEnemyKilled")).AddListener(() => fired++);
+        Kill(boss);
+        yield return RunFor(1.2f);
+        Assert.AreEqual(1, fired, "Boss death must raise StageManager.onEnemyKilled (kill-based buffs, drops)");
+    }
 }
