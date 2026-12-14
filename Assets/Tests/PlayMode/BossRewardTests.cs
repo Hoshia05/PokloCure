@@ -64,6 +64,7 @@ public class BossRewardTests : GameDriver
         Set(Manager, "Rand", new LowRand());
         ((Behaviour)boss).enabled = true;
 
+        Vector2 deathPosition = boss.transform.position;
         Kill(boss);
         yield return WaitUntil(() => boss == null, 10f, "boss to be removed");
         Set(Manager, "Rand", oldRand);
@@ -75,10 +76,13 @@ public class BossRewardTests : GameDriver
         Assert.AreEqual(attackBefore + 0.01f, Get<float>(Player, "CurrentAttackMultiplier"), 1e-4f, "Kill-based skill did not react to the boss kill");
 
         // the drops exist
-        var expItems = Active("ExpItemScript");
-        var coins = Active("DiamondScript");
-        var burgers = Active("FoodItemScript");
-        var boxes = Active("FieldBoxScript");
+        // only what dropped at the boss: the scene has its own stray pickups
+        List<Component> NearBoss(string type) =>
+            Active(type).Where(c => Vector2.Distance(c.transform.position, deathPosition) < 3f).ToList();
+        var expItems = NearBoss("ExpItemScript");
+        var coins = NearBoss("DiamondScript");
+        var burgers = NearBoss("FoodItemScript");
+        var boxes = NearBoss("FieldBoxScript");
         Assert.AreEqual(1, expItems.Count, "EXP drop");
         Assert.AreEqual(expValue, Get<float>(expItems[0], "_expValue"), 1e-3f, "EXP drop value");
         Assert.AreEqual(1, coins.Count, "Coin drop");

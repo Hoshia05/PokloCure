@@ -45,7 +45,7 @@ public class YeomRockSkillTests : GameDriver
     {
         yield return StartRun();
         TakeOverInput();
-        Call(Player, "GainEXP", 100000f);
+        Call(Player, "GainEXP", 0.5f + (float)System.Type.GetType("MathRelated, PokloCure.Core", true).GetMethod("GetNextExpRequirement").Invoke(null, new object[] { 1 }));
         yield return null;
         Assert.IsTrue(LevelUpOpen);
 
@@ -93,7 +93,9 @@ public class YeomRockSkillTests : GameDriver
         Assert.AreEqual(baseAttack + 0.15f, Attack, 1e-4f, "stack is capped at 3");
 
         Set(Player, "DevInvulnerable", true);
-        yield return RunFor(16f);
+        float lastBurger = Elapsed;
+        yield return WaitUntil(() => Mathf.Abs(Attack - baseAttack) < 1e-4f, 20f, "buff to expire");
+        Assert.That(Elapsed - lastBurger, Is.InRange(14f, 16.5f), "Buff should last about 15 seconds");
         Assert.AreEqual(baseAttack, Attack, 1e-4f, "Buff did not expire after its duration");
     }
 
