@@ -61,13 +61,18 @@ public class BossRewardTests : GameDriver
         int fired = 0;
         ((UnityEvent)Get(Stage, "onEnemyKilled")).AddListener(() => fired++);
         var oldRand = Get(Manager, "Rand");
-        Set(Manager, "Rand", new LowRand());
-        ((Behaviour)boss).enabled = true;
-
         Vector2 deathPosition = boss.transform.position;
-        Kill(boss);
-        yield return WaitUntil(() => boss == null, 10f, "boss to be removed");
-        Set(Manager, "Rand", oldRand);
+        try
+        {
+            Set(Manager, "Rand", new LowRand());
+            ((Behaviour)boss).enabled = true;
+            Kill(boss);
+            yield return WaitUntil(() => boss == null, 10f, "boss to be removed");
+        }
+        finally
+        {
+            Set(Manager, "Rand", oldRand);
+        }
 
         // the counters
         Assert.AreEqual(kills + 1, Get<int>(Stage, "_killCount"), "Kill counter");
