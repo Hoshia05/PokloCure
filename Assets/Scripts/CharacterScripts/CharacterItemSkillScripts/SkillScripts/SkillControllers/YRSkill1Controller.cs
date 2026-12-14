@@ -44,7 +44,12 @@ public class YRSkill1Controller : ItemController
 
         UpdateBuff();
 
-        yield return new WaitForSeconds(buffTime);
+        float remaining = buffTime;
+        while (remaining > 0f)
+        {
+            remaining -= Time.deltaTime;
+            yield return null;
+        }
 
         _buffStack--;
 
