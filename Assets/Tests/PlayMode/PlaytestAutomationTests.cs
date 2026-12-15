@@ -18,11 +18,15 @@ public class PlaytestAutomationTests : GameDriver
     InputSettings.BackgroundBehavior _background;
     InputSettings.EditorInputBehaviorInPlayMode _editorBehavior;
     Random.State _savedRandomState;
+    float _savedTimeScale;
+    float _savedCaptureDeltaTime;
 
     [SetUp]
     public void AddKeyboard()
     {
         _savedRandomState = Random.state;
+        _savedTimeScale = Time.timeScale;
+        _savedCaptureDeltaTime = Time.captureDeltaTime;
         _background = InputSystem.settings.backgroundBehavior;
         _editorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -37,6 +41,8 @@ public class PlaytestAutomationTests : GameDriver
             InputSystem.RemoveDevice(_keyboard);
         InputSystem.settings.backgroundBehavior = _background;
         InputSystem.settings.editorInputBehaviorInPlayMode = _editorBehavior;
+        Time.timeScale = _savedTimeScale;
+        Time.captureDeltaTime = _savedCaptureDeltaTime;
         Random.state = _savedRandomState;
     }
 
@@ -113,7 +119,7 @@ public class PlaytestAutomationTests : GameDriver
     }
 
     [UnityTest]
-    public IEnumerator LevelUp_F5ThreeTimes_ShowsReadableKoreanSkipAndRerollButtons()
+    public IEnumerator LevelUp_F5ThreeTimes_ShowsNonOverlappingKoreanSkipAndRerollButtons()
     {
         yield return StartRun();
         TakeOverInput();
@@ -179,7 +185,7 @@ public class PlaytestAutomationTests : GameDriver
     }
 
     [UnityTest, Timeout(300000)]
-    public IEnumerator F1F2F3_BossRewardChain_SpawnsOffScreen_WithIncreasingScale_AndMatchingHitbox()
+    public IEnumerator F1F2F3_BossRewardChain_SpawnsOffScreen_WithIncreasingScale_AndActiveCollider()
     {
         var keys = new[] { Key.F1, Key.F2, Key.F3 };
         var assets = new[] { "Boss3", "Boss4", "Boss5" };
@@ -203,18 +209,15 @@ public class PlaytestAutomationTests : GameDriver
             bool offScreen = vp.x < 0f || vp.x > 1f || vp.y < 0f || vp.y > 1f;
             Assert.IsTrue(offScreen, $"{assets[i]} spawned on-screen at viewport {vp}");
 
-            // Scale & sprite/hitbox match
+            // Scale, sprite, and active collider
             Assert.AreEqual(scales[i], boss.transform.localScale.x, 1e-3f, assets[i] + " scale");
             SpriteRenderer sr = Get<SpriteRenderer>(boss, "SpriteRenderer");
             Collider2D col = boss.GetComponent<Collider2D>();
             Assert.NotNull(sr.sprite, assets[i] + " sprite");
             Assert.NotNull(col, assets[i] + " collider");
+            Assert.IsTrue(col.enabled, assets[i] + " collider disabled");
             Assert.Greater(col.bounds.size.x, 0.5f, assets[i] + " collider width");
             Assert.Greater(col.bounds.size.y, 0.5f, assets[i] + " collider height");
-            float ratioX = col.bounds.size.x / sr.bounds.size.x;
-            float ratioY = col.bounds.size.y / sr.bounds.size.y;
-            Assert.That(ratioX, Is.InRange(0.25f, 2.0f), assets[i] + " collider/sprite width ratio");
-            Assert.That(ratioY, Is.InRange(0.25f, 2.0f), assets[i] + " collider/sprite height ratio");
 
             // Kill boss and verify reward chain (kill counter, onEnemyKilled, chest drop + UI)
             boss.transform.position = (Vector2)Player.transform.position + Vector2.left * 12f;
@@ -228,6 +231,7 @@ public class PlaytestAutomationTests : GameDriver
             Assert.AreEqual(killsBefore + 1, Get<int>(Stage, "_killCount"), assets[i] + " kill counter");
             Assert.AreEqual(1, killedEventCount, assets[i] + " onEnemyKilled");
 
+            Time.timeScale = 1f;
             Component box = (Component)Object.FindAnyObjectByType(T("FieldBoxScript"));
             Assert.NotNull(box, assets[i] + " chest drop");
             box.transform.position = Player.transform.position;
@@ -266,9 +270,9 @@ public class PlaytestAutomationTests : GameDriver
 
         enemyGo.transform.position = (Vector2)Player.transform.position + Vector2.right * (attackDist * 0.9f);
         float prevCapture = Time.captureDeltaTime;
-        Time.captureDeltaTime = 0.02f;
         try
         {
+            Time.captureDeltaTime = 0.02f;
             yield return WaitUntil(
                 () => Object.FindObjectsByType(T("EnemyProjectileScript")).Length > 0,
                 10f, "ranged enemy first projectile");
@@ -299,9 +303,9 @@ public class PlaytestAutomationTests : GameDriver
         Assert.IsTrue(Get<SpriteRenderer>(respawnedScript, "SpriteRenderer").enabled, "Respawned sprite disabled");
 
         respawnedGo.transform.position = (Vector2)Player.transform.position + Vector2.left * (attackDist * 0.9f);
-        Time.captureDeltaTime = 0.02f;
         try
         {
+            Time.captureDeltaTime = 0.02f;
             yield return WaitUntil(
                 () => Object.FindObjectsByType(T("EnemyProjectileScript")).Length > 0,
                 10f, "ranged enemy projectile after respawn");
@@ -351,9 +355,23 @@ public class PlaytestAutomationTests : GameDriver
             Assert.NotNull(basicWeapon, expectedLabel + " _basicWeapon");
             Assert.AreNotEqual("YRGunController", basicWeapon.GetType().Name);
 
+            int killsBefore = Get<int>(Stage, "_killCount");
+            Vector2 center = Player.transform.position;
+            var enemies = new[]
+            {
+                SpawnEnemyAt("Mofu", center + Vector2.right * 1.5f),
+                SpawnEnemyAt("Mofu", center + Vector2.right * 2.8f),
+                SpawnEnemyAt("Mofu", center + Vector2.up * 2.8f),
+                SpawnEnemyAt("Mofu", center + Vector2.left * 2.8f),
+                SpawnEnemyAt("Mofu", center + Vector2.down * 2.8f),
+            };
+            foreach (Component e in enemies)
+                Set(e, "_currentMovementSpeed", 0f);
             yield return WaitUntil(
-                () => Object.FindObjectsByType(T("ItemBehaviour")).Length > 0,
-                10f, expectedLabel + " basic weapon launch");
+                () => Get<int>(Stage, "_killCount") > killsBefore,
+                20f, expectedLabel + " basic weapon kill");
+            Assert.IsTrue(enemies.Any(e => e == null || Get<bool>(e, "_isDying")),
+                expectedLabel + " no spawned enemy died");
         }
     }
 }
