@@ -126,3 +126,4 @@
 *.gz lfs
 *.rar lfs
 *.tar lfs
+Assets/Scenes/GameScene.unity filter=lfs diff=lfs merge=lfs -text
