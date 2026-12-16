@@ -46,7 +46,7 @@ public class PlaytestAutomationEditTests
         }
     }
 
-    [Test, Ignore("bug: Boss3, Boss4, and Boss5 all share the same EnemySprite (2d7faf8b9ba826a478cd641ce7087d70) with null AnimatorController")]
+    [Test]
     public void BossWaves_HaveDistinctSprites()
     {
         var sprites = new HashSet<UnityEngine.Object>();
