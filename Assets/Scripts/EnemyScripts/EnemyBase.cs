@@ -30,6 +30,7 @@ public class EnemyBase : ScriptableObject
     public float CriticalChance = 0f;
     public float DropEXP;
     public float SizeScale = 1f;
+    public float ColliderRadius = 0f;
 
     //RangedAttackRelated
 

@@ -164,6 +164,9 @@ public class EnemyScript : MonoBehaviour
 
         transform.localScale = new Vector3(EnemyData.SizeScale, EnemyData.SizeScale, EnemyData.SizeScale);
 
+        if (EnemyData.ColliderRadius > 0f && _collider is CircleCollider2D circleCollider)
+            circleCollider.radius = EnemyData.ColliderRadius;
+
         if (EnemyData.AnimatorController != null && _enemyAnim != null)
             _enemyAnim.runtimeAnimatorController = EnemyData.AnimatorController;
     }

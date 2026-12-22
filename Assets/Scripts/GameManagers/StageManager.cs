@@ -304,10 +304,13 @@ public class StageManager : MonoBehaviour
     }
 #endif
 
+    public const float BossSpawnOuterRadius = 30f;
+    public const float BossSpawnInnerRadius = 26f;
+
     private bool TrySpawnBoss(BossWave wave)
     {
         if (_currentPlayer == null || GameManager.Instance.BossPrefab == null ||
-            !_spawnManager.TryGetPositionInPlayerRing(30f, 20f, out Vector2 position))
+            !_spawnManager.TryGetPositionInPlayerRing(BossSpawnOuterRadius, BossSpawnInnerRadius, out Vector2 position))
             return false;
         GameObject boss = Instantiate(GameManager.Instance.BossPrefab, position, Quaternion.identity);
         BossScript script = boss.GetComponent<BossScript>();

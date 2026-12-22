@@ -9,16 +9,21 @@ public class ChracterSelectScript : MonoBehaviour
     [SerializeField] Image _blueTigerSprite;
     [SerializeField] Animator _greenTigerAnimation;
     [SerializeField] Image _greenTigerSprite;
+    [SerializeField] Animator _yeomRockAnimation;
+    [SerializeField] Image _yeomRockSprite;
     [SerializeField] AudioClip _hoverSound;
     [SerializeField] AudioClip _selectSound;
 
     private Color _blueTigerInitialColor;
     private Color _greenTigerInitialColor;
+    private Color _yeomRockInitialColor;
 
     public void Start()
     {
         _blueTigerInitialColor = _blueTigerSprite.color;
         _greenTigerInitialColor = _greenTigerSprite.color;
+        if (_yeomRockSprite != null)
+            _yeomRockInitialColor = _yeomRockSprite.color;
     }
 
     public void SelectYeomRock()
@@ -65,6 +70,23 @@ public class ChracterSelectScript : MonoBehaviour
     {
         _greenTigerAnimation.SetBool("Select", false);
         _greenTigerSprite.color = _greenTigerInitialColor;
+    }
+
+    public void HoverOnYeomRock()
+    {
+        SoundFXManager.Instance.PlaySoundFXClip(_hoverSound, transform, 1f);
+        if (_yeomRockAnimation != null)
+            _yeomRockAnimation.SetBool("Select", true);
+        if (_yeomRockSprite != null)
+            _yeomRockSprite.color = Color.white;
+    }
+
+    public void HoverOffYeomRock()
+    {
+        if (_yeomRockAnimation != null)
+            _yeomRockAnimation.SetBool("Select", false);
+        if (_yeomRockSprite != null)
+            _yeomRockSprite.color = _yeomRockInitialColor;
     }
 
 }

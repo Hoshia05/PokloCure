@@ -23,6 +23,8 @@ public class LvlUPListScript : MonoBehaviour
 
     private Button _rerollButton;
     private TextMeshProUGUI _rerollButtonText;
+    private Color _rerollTextEnabledColor = Color.white;
+    private bool _hasRerollTextColor;
     private bool _buttonsInitialized;
 
     public void ResetRerollCost()
@@ -81,6 +83,11 @@ public class LvlUPListScript : MonoBehaviour
         }
 
         _rerollButtonText = rerollObj.GetComponentInChildren<TextMeshProUGUI>();
+        if (_rerollButtonText != null)
+        {
+            _rerollTextEnabledColor = _rerollButtonText.color;
+            _hasRerollTextColor = true;
+        }
     }
 
     private void RefreshRerollButtonState()
@@ -89,7 +96,15 @@ public class LvlUPListScript : MonoBehaviour
             _rerollButtonText.text = $"리롤 ({_currentRerollCost}G)";
 
         if (_rerollButton != null && StageManager.Instance != null)
-            _rerollButton.interactable = StageManager.Instance.CoinCount >= _currentRerollCost && _itemList.Count > 0;
+        {
+            bool canReroll = StageManager.Instance.CoinCount >= _currentRerollCost && _itemList.Count > 0;
+            _rerollButton.interactable = canReroll;
+            if (_rerollButtonText != null && _hasRerollTextColor)
+            {
+                Color c = _rerollTextEnabledColor;
+                _rerollButtonText.color = canReroll ? c : new Color(c.r * 0.5f, c.g * 0.5f, c.b * 0.5f, c.a * 0.5f);
+            }
+        }
     }
 
     public void CreateLvlUpList()

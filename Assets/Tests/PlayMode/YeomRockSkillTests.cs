@@ -75,6 +75,11 @@ public class YeomRockSkillTests : GameDriver
     {
         yield return StartRun();
         TakeOverInput();
+        // Isolate buff-expiry timing from gun kills triggering a level-up pause during the 15s wait.
+        var basicWeapon = Get(Player, "_basicWeapon") as Behaviour;
+        if (basicWeapon != null) basicWeapon.enabled = false;
+        ((MonoBehaviour)Stage).StopAllCoroutines();
+
         float baseAttack = Attack;
         Call(Player, "ObtainItemSkill", Skill());
         yield return null;

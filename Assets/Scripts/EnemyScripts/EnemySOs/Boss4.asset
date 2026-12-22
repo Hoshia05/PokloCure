@@ -27,3 +27,4 @@ MonoBehaviour:
   CriticalChance: 0
   DropEXP: 1500
   SizeScale: 3.5
+  ColliderRadius: 0.85
