@@ -13,7 +13,6 @@ using Object = UnityEngine.Object;
 public partial class BalanceLab
 {
     const float BenchSeconds = 60f, Decide = 0.1f, SpawnRadius = 12f;
-    const float NearlyDead = 0.25f;   // a kill that removed less than this share of full HP was mostly wasted
     const string CrowdEnemy = "MeleeDongja";
 
     class Tally
@@ -29,6 +28,7 @@ public partial class BalanceLab
     {
         bool speed = job.Kind == "speed";
         var rand = new System.Random(job.Seed * 7919);
+        Time.captureDeltaTime = job.Step;   // before loading: no frame of a job runs on real time
         yield return LoadSelectScreen();
 
         Object neutral = Object.Instantiate((Object)Get(Manager, "_blueTiger"));
@@ -61,22 +61,23 @@ public partial class BalanceLab
         var items = Items().ToList();
         var weapons = new List<Object>();
         if (speed) weapons.AddRange(items.Where(i => Get(i, "ItemType").ToString() == "WEAPON" && Get(i, "characterLabel").ToString() == "NONE"));
-        else weapons.Add(items.First(i => i.name == job.Weapon));
+        else weapons.AddRange(job.Weapon.Split('+').Select(w => items.First(i => i.name == w)));
 
         int level = job.Level == 0 ? Get<int>(weapons[0], "ItemMaxLevel") : job.Level;
         var names = new Dictionary<string, Tally>();
         foreach (Object weapon in weapons) names[ItemName(weapon)] = new Tally();
         // ShotgunHit's shockwave reports no weapon name; on the bench it can only come from the weapon under test.
         string shockName = ItemName(items.First(i => i.name == "ShotgunHitSO"));
-        Tally shockwave = names.TryGetValue(shockName, out Tally shockTally) ? shockTally : speed ? null : names.Values.Single();
+        Tally shockwave = names.TryGetValue(shockName, out Tally shockTally) ? shockTally : names.Count == 1 ? names.Values.Single() : null;
 
         bool boss = !speed && job.Scenario == "boss";
         object enemyData = ((IEnumerable)Get(Manager, "EnemyList")).Cast<Object>().First(e => e.name == CrowdEnemy);
         object pool = ((IDictionary)Get(Stage, "_enemyPool"))[enemyData];
         var crowd = new List<Component>();
         Component bossScript = null;
-        float maxHp = Get<float>(enemyData, "HP");
+        float maxHp = 0f;
         int supplied = 0;
+        var hp = new HpTracker();
 
         Vector2 Around(float radius)
         {
@@ -97,6 +98,7 @@ public partial class BalanceLab
                 Call(bossScript, "SetBuffMultiplier", Get<float>(wave, "Multiplier"));
                 maxHp = Get<float>(bossScript, "_currentMaxHP");
                 Set(Stage, "_currentEnemyCount", Get<int>(Stage, "CurrentEnemyCount") + 1);
+                hp.Track(bossScript);
                 supplied++;
                 return;
             }
@@ -106,7 +108,10 @@ public partial class BalanceLab
                 var go = (GameObject)Call(pool, "Get");
                 Call(Stage, "SetEnemyActive", go);
                 go.transform.position = Around(start ? 3f + (float)rand.NextDouble() * (SpawnRadius - 3f) : SpawnRadius);
-                crowd.Add(go.GetComponent(T("EnemyScript")));
+                Component enemy = go.GetComponent(T("EnemyScript"));
+                crowd.Add(enemy);
+                hp.Track(enemy);
+                maxHp = Get<float>(enemy, "_currentMaxHP");
                 supplied++;
             }
         }
@@ -130,11 +135,13 @@ public partial class BalanceLab
             Assert.NotNull(tally, "damage from an unexpected source: " + name);
             tally.Damage += dealt;
             tally.Hits++;
-            if (!killed) return;
-            tally.Kills++;
-            if (dealt < maxHp * NearlyDead) tally.Wasted++;
+            float before = hp.HpBeforeHit();
+            Assert.GreaterOrEqual(before, 0f, "a hit on an enemy the bench did not place");
+            if (LabLogic.IsWasted(before, maxHp)) tally.Wasted++;
+            if (killed) tally.Kills++;
         };
 
+        yield return Settle(job.Seed);
         Refill(true);
         Aim();
         yield return null;
@@ -159,11 +166,19 @@ public partial class BalanceLab
         damageEvent.AddEventHandler(null, onDamage);
         int frames = Mathf.RoundToInt(BenchSeconds / job.Step);
         int every = Mathf.Max(1, Mathf.RoundToInt(Decide / job.Step));
+        int reached = 0, looks = 0;
+        int enemyLayer = LayerMask.GetMask("Enemy");
         var clock = Stopwatch.StartNew();
         float began = Elapsed;
         for (int frame = 0; frame < frames; frame++)
         {
-            if (frame % every == 0) { Refill(false); Aim(); }
+            if (frame % every == 0)
+            {
+                Refill(false);
+                Aim();
+                looks++;
+                if (Physics2D.OverlapCircle(centre, 0.4f, enemyLayer) != null) reached++;
+            }
             if (Get<GameObject>(Stage, "_BoxItemUI").activeSelf) Call(Stage, "EndBoxUI");   // Boss4 drops a box: take nothing
             Assert.AreEqual(1f, Time.timeScale, "the bench was paused");
             yield return null;
@@ -176,13 +191,13 @@ public partial class BalanceLab
         Assert.AreEqual(BenchSeconds, Elapsed - began, 0.5f, "game time");
 
         var csv = Csv(files, "bench.csv", "kind", "weapon", "level", "scenario", "variant", "step", "seed", "enemies",
-            "damage", "dps", "kills", "hits", "wasted_hits", "enemies_supplied", "wall_seconds");
+            "damage", "dps", "kills", "hits", "wasted_hits", "enemies_supplied", "enemy_at_player_share", "wall_seconds", "held");
         foreach (var pair in names)
         {
             Object weapon = weapons.First(w => ItemName(w) == pair.Key);
             Tally t = pair.Value;
             Row(csv, job.Kind, weapon.name, job.Level == 0 ? "max" : job.Level.ToString(), boss ? "boss" : "crowd", job.Variant,
-                job.Step, job.Seed, boss ? 1 : job.Enemies, t.Damage, t.Damage / BenchSeconds, t.Kills, t.Hits, t.Wasted, supplied, wall);
+                job.Step, job.Seed, boss ? 1 : job.Enemies, t.Damage, t.Damage / BenchSeconds, t.Kills, t.Hits, t.Wasted, supplied, (float)reached / looks, wall, speed ? "all shared" : job.Weapon);
         }
         if (recorders != null)
         {

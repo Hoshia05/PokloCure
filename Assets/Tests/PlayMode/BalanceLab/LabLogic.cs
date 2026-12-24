@@ -15,6 +15,21 @@ public struct Jump { public int Window; public bool Deaths, Damage; public int F
 public static class LabLogic
 {
     public const string Weak = "probably too weak", Strong = "probably too strong";
+    public const string CrowdSpecialist = "specialist: crowds", BossSpecialist = "specialist: boss";
+
+    // Null when the baseline is zero: such a pair proves nothing about equal damage.
+    public static double? RelativeChange(double baseline, double value) =>
+        baseline == 0 ? null : (value - baseline) / baseline;
+
+    // A hit is wasted if the enemy already had less than a quarter of its full HP, whether or not it killed.
+    public static bool IsWasted(float hpBefore, float maxHp) => hpBefore < maxHp * 0.25f;
+
+    // A finished run is only skipped if it was made with the same settings and code.
+    public static void CheckSameSettings(string run, string saved, string wanted)
+    {
+        if (saved != wanted)
+            throw new InvalidOperationException($"Finished run {run} was made with other settings. Saved: {saved ?? "none"}. Wanted: {wanted}. Use another results folder.");
+    }
 
     public static double Median(IEnumerable<double> values)
     {
@@ -35,8 +50,12 @@ public static class LabLogic
             foreach (BenchPoint p in level)
             {
                 bool zero = p.CrowdDps <= 0 && p.BossDps <= 0;
-                if (zero || (p.CrowdDps < crowd / 2 && p.BossDps < boss / 2)) flags[(p.Weapon, p.Level)] = Weak;
-                else if (p.CrowdDps > crowd * 2 && p.BossDps > boss * 2) flags[(p.Weapon, p.Level)] = Strong;
+                bool lowCrowd = p.CrowdDps < crowd / 2, lowBoss = p.BossDps < boss / 2;
+                bool highCrowd = p.CrowdDps > crowd * 2, highBoss = p.BossDps > boss * 2;
+                if (zero || (lowCrowd && lowBoss)) flags[(p.Weapon, p.Level)] = Weak;
+                else if (highCrowd && highBoss) flags[(p.Weapon, p.Level)] = Strong;
+                else if (highCrowd && lowBoss) flags[(p.Weapon, p.Level)] = CrowdSpecialist;
+                else if (highBoss && lowCrowd) flags[(p.Weapon, p.Level)] = BossSpecialist;
             }
         }
         return flags;

@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using UnityEngine;
-using UnityEngine.Events;
 using Object = UnityEngine.Object;
 
 public partial class BalanceLab
@@ -26,6 +25,7 @@ public partial class BalanceLab
     {
         var clock = Stopwatch.StartNew();
         var botRand = new System.Random(job.Seed);       // its own stream, so choices don't shift the game's
+        Time.captureDeltaTime = job.Step;
         yield return LoadSelectScreen();
         UnityEngine.Random.InitState(job.Seed);
         Set(Manager, "Rand", new System.Random(job.Seed));
@@ -42,7 +42,6 @@ public partial class BalanceLab
         FindButton("Select" + job.Character).onClick.Invoke();
         yield return WaitForRun();
         TakeOverInput();
-        Time.captureDeltaTime = job.Step;
         TurnOff(_off);
 
         Component player = Player, stage = Stage, control = Control;
@@ -67,32 +66,12 @@ public partial class BalanceLab
         var fieldFilter = ContactFilter2D.noFilter;
         fieldFilter.SetLayerMask(LayerMask.GetMask("Default"));
         var near = new Collider2D[1024];
-        var projectileOwner = new Dictionary<Component, string>();
 
-        // What hit the player: the enemy that just restarted its contact timer, otherwise a projectile.
-        string lastHit = "", pendingSource = null;
-        float hpBeforeHit = 0f;
-        UnityAction onHit = () =>
-        {
-            hpBeforeHit = Get<float>(player, "_characterCurrentHP");
-            Vector2 at = player.transform.position;
-            int n = Physics2D.OverlapCircle(at, 8f, enemyFilter, near);
-            string source = null;
-            for (int i = 0; i < n && source == null; i++)
-                if (near[i].TryGetComponent(T("EnemyScript"), out Component e) &&
-                    Mathf.Abs(Get<float>(e, "_nextContactHitTime") - (Time.time + 0.5f)) < 0.001f)
-                    source = Get<Object>(e, "_enemyData").name;
-            if (source == null)
-            {
-                Component shot = Object.FindObjectsByType(T("EnemyProjectileScript")).Cast<Component>()
-                    .OrderBy(p => ((Vector2)p.transform.position - at).sqrMagnitude).FirstOrDefault();
-                source = shot != null && projectileOwner.TryGetValue(shot, out string owner)
-                    ? owner + " (projectile)" : "projectile";
-            }
-            pendingSource = source;
-        };
-        var takeDamage = (UnityEvent)Get(player, "onTakeDamage");
-        takeDamage.AddListener(onHit);
+        yield return Settle(job.Seed);
+        var hits = new HitSource(player);
+        string lastHit = "";
+        float hp = Get<float>(player, "_characterCurrentHP");
+        var arrivals = new Dictionary<string, float>();
 
         var taken = new List<float>();
         var enemiesEnd = new List<int>();
@@ -140,14 +119,16 @@ public partial class BalanceLab
             window = Mathf.Min(window, taken.Count - 1);
 
             bool dead = Get<bool>(player, "IsDead");
-            if (pendingSource != null)
+            float now = Get<float>(player, "_characterCurrentHP");
+            string hit = hits.Take();
+            if (hit != null)
             {
-                float lost = Mathf.Clamp(hpBeforeHit - Get<float>(player, "_characterCurrentHP"), 0f, Mathf.Max(0f, hpBeforeHit));
+                float lost = Mathf.Clamp(hp - now, 0f, Mathf.Max(0f, hp));
                 taken[window] += lost;
                 totalTaken += lost;
-                lastHit = pendingSource;
-                pendingSource = null;
+                lastHit = hit;
             }
+            hp = now;
             if (dead) { ending = "death"; killer = lastHit; break; }
             if (time >= RunEnd) { ending = "reached 18:00"; break; }
 
@@ -199,20 +180,10 @@ public partial class BalanceLab
                 if (bosses.All(b => b.Script != script))
                     bosses.Add(new Boss { Script = script, Name = Get<Object>(script, "_enemyData").name, Spawned = time });
 
+            if (frame % (every * 10) == 0)
+                foreach (Component enemy in Object.FindObjectsByType(T("EnemyScript")))
+                    arrivals.TryAdd(Get<Object>(enemy, "_enemyData").name, time);
             var shots = Object.FindObjectsByType(T("EnemyProjectileScript")).Cast<Component>().ToList();
-            var live = new HashSet<Component>(shots.Where(s => s.gameObject.activeInHierarchy));
-            foreach (Component gone in projectileOwner.Keys.Where(k => !live.Contains(k)).ToList()) projectileOwner.Remove(gone);
-            foreach (Component shot in shots)
-            {
-                if (projectileOwner.ContainsKey(shot)) continue;
-                int n = Physics2D.OverlapCircle(shot.transform.position, 6f, enemyFilter, near);
-                string owner = near.Take(n)
-                    .Select(c => c.GetComponent(T("EnemyScript")))
-                    .Where(e => e != null && Get<float>(e, "_rangedAttackDistance") > 0f)
-                    .OrderBy(e => (e.transform.position - shot.transform.position).sqrMagnitude)
-                    .Select(e => Get<Object>(e, "_enemyData").name).FirstOrDefault();
-                if (owner != null) projectileOwner[shot] = owner;
-            }
 
             Vector2 position = player.transform.position;
             int found = Physics2D.OverlapCircle(position, 30f, enemyFilter, near);
@@ -270,7 +241,7 @@ public partial class BalanceLab
         }
 
         damageEvent.RemoveEventHandler(null, onDamage);
-        takeDamage.RemoveListener(onHit);
+        hits.Dispose();
         Application.logMessageReceived -= onLog;
         if (errors.Count > 0 && stuckReason == "")
         {
@@ -292,6 +263,9 @@ public partial class BalanceLab
         var bossRows = Csv(files, "bosses.csv", "character", "bot", "seed", "boss", "spawned", "killed");
         foreach (Boss boss in bosses)
             Row(bossRows, job.Character, job.Bot, job.Seed, boss.Name, boss.Spawned, boss.Killed < 0 ? "" : F(boss.Killed));
+        var arrivalRows = Csv(files, "arrivals.csv", "character", "bot", "seed", "enemy", "first_seen");
+        foreach (var pair in arrivals.OrderBy(p => p.Value))
+            Row(arrivalRows, job.Character, job.Bot, job.Seed, pair.Key, pair.Value);
         var errorRows = Csv(files, "errors.csv", "character", "bot", "seed", "time", "error");
         foreach (var (at, text) in errors.Take(50))
             Row(errorRows, job.Character, job.Bot, job.Seed, at, text);

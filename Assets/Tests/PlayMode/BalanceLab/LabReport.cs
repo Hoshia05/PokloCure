@@ -50,7 +50,11 @@ public partial class BalanceLab
         StepTable(text, bench.Where(r => r["kind"] == "bench" && r["variant"] == "base" && r["scenario"] == "crowd" && r["level"] == "3").ToList());
         KnownTable(text, bench.Where(r => r["weapon"] == "YeomRockGunSO" && r["kind"] == "bench").ToList());
         SpeedTable(text, bench.Where(r => r["kind"] == "speed").ToList(), Table("profile.csv"));
+        RepeatTable(text);
+        ProbeTable(text, bench.Where(r => r["kind"] == "probe").ToList());
+        WeaponTable(text, bench.Where(r => r["kind"] == "bench" && r["variant"] == "base").ToList());
         PilotTable(text, Table("run.csv"));
+        DifficultyTable(text, Table("run.csv"), Table("windows.csv"), Table("arrivals.csv"), Table("bosses.csv"));
         File.WriteAllText(Path.Combine(_results, "tables.md"), text.ToString(), new UTF8Encoding(false));
     }
 
@@ -94,6 +98,8 @@ public partial class BalanceLab
             LabLogic.Flags(points).TryGetValue((variant.Key, 3), out string flag);
             text.Append($"| {variant.Key} | {crowd:F1} | {boss:F1} | x{boss / baseBoss:F2} | {Mean(variant.Where(r => r["scenario"] == "crowd"), "kills"):F0} | {(boss <= 0 && crowd <= 0 ? flag + " (deals nothing)" : "-")} |\n");
         }
+        if (rows.Any(r => r["variant"] == "zero" && Parse(r["damage"]) > 0))
+            text.Append("\n**NOT MET:** a damage multiplier of 0 still deals damage and is not flagged (the game makes every hit do at least 1). The disabled-weapon row is an extra check, not a substitute.\n");
     }
 
     static void SpeedTable(StringBuilder text, List<Dictionary<string, string>> rows, List<Dictionary<string, string>> profile)
@@ -101,22 +107,131 @@ public partial class BalanceLab
         if (rows.Count == 0) return;
         var baseRows = rows.Where(r => r["variant"] == "base").ToList();
         text.Append("\n## Speed (100 enemies, all shared weapons at level 3, 60 game seconds)\n\n| variant | wall seconds | worst weapon damage change vs base |\n|---|---|---|\n");
+        var uncomparable = new SortedSet<string>();
         foreach (var variant in rows.Where(r => r["variant"] != "profile").GroupBy(r => r["variant"]))
         {
             double worst = 0;
             string worstWeapon = "-";
             foreach (var weapon in variant.GroupBy(r => r["weapon"]))
             {
-                double reference = Mean(baseRows.Where(r => r["weapon"] == weapon.Key), "damage");
-                double change = reference == 0 ? 0 : (Mean(weapon, "damage") - reference) / reference;
-                if (Math.Abs(change) >= Math.Abs(worst)) { worst = change; worstWeapon = weapon.Key; }
+                double? change = LabLogic.RelativeChange(Mean(baseRows.Where(r => r["weapon"] == weapon.Key), "damage"), Mean(weapon, "damage"));
+                if (change == null) { uncomparable.Add(weapon.Key); continue; }
+                if (Math.Abs(change.Value) >= Math.Abs(worst)) { worst = change.Value; worstWeapon = weapon.Key; }
             }
             text.Append($"| {variant.Key} | {Mean(variant, "wall_seconds"):F1} | {worst:+0.0%;-0.0%} ({worstWeapon}) |\n");
         }
+        if (uncomparable.Count > 0)
+            text.Append($"\nCannot be compared (no damage at base), so equal damage is NOT shown for: {string.Join(", ", uncomparable)}.\n");
         if (profile.Count == 0) return;
         text.Append("\nWhere the time goes (main player-loop steps, profiled run):\n\n| step | ms | share of wall |\n|---|---|---|\n");
         foreach (var r in profile.Take(8))
             text.Append($"| {r["player_loop_step"]} | {Parse(r["total_ms"]):F0} | {Parse(r["share_of_wall"]):P0} |\n");
+    }
+
+    void RepeatTable(StringBuilder text)
+    {
+        var rows = new List<(string key, string copy, double damage)>();
+        foreach (string run in Directory.GetDirectories(Path.Combine(_results, "runs"), "repeat-*"))
+        {
+            var lines = File.ReadAllLines(Path.Combine(run, "bench.csv"));
+            var head = Cells(lines[0]);
+            string id = Path.GetFileName(run);
+            string copy = id.Contains("-c1-") ? "1" : "2";
+            foreach (var line in lines.Skip(1))
+            {
+                var r = Cells(line).Zip(head, (v, h) => (h, v)).ToDictionary(x => x.h, x => x.v);
+                rows.Add(((r["kind"] == "speed" ? "all held: " : "alone: ") + r["weapon"], copy, Parse(r["damage"])));
+            }
+        }
+        if (rows.Count == 0) return;
+        text.Append("\n## Same seed twice\n\n| weapon | first | second | difference |\n|---|---|---|---|\n");
+        foreach (var pair in rows.GroupBy(r => r.key).Where(g => g.Count() == 2))
+        {
+            double a = pair.First(r => r.copy == "1").damage, b = pair.First(r => r.copy == "2").damage;
+            double? change = LabLogic.RelativeChange(a, b);
+            text.Append($"| {pair.Key} | {a:F0} | {b:F0} | {(change == null ? (b == 0 ? "both zero" : "cannot compare") : change.Value.ToString("+0.0%;-0.0%;0.0%"))} |\n");
+        }
+    }
+
+    static void ProbeTable(StringBuilder text, List<Dictionary<string, string>> rows)
+    {
+        if (rows.Count == 0) return;
+        text.Append("\n## TigerPaw probe (level 3, crowd, means over seeds)\n\n| held | TigerPaw damage | TigerPaw hits | share of looks with an enemy within 0.4 of the player |\n|---|---|---|---|\n");
+        foreach (var set in rows.Where(r => r["weapon"] == "TigerPawSO").GroupBy(r => (r["enemies"], r["held"])))
+            text.Append($"| {set.Key.Item2} | {Mean(set, "damage"):F0} | {Mean(set, "hits"):F0} | {Mean(set, "enemy_at_player_share"):P1} |\n");
+    }
+
+    static void WeaponTable(StringBuilder text, List<Dictionary<string, string>> rows)
+    {
+        var cells = rows.GroupBy(r => (weapon: r["weapon"], level: r["level"]))
+            .Where(g => g.Any(r => r["scenario"] == "crowd") && g.Any(r => r["scenario"] == "boss")).ToList();
+        if (cells.Select(c => c.Key.weapon).Distinct().Count() < 2) return;
+        int Level(string level) => level == "max" ? 0 : int.Parse(level);
+        List<Dictionary<string, string>> Of(IEnumerable<Dictionary<string, string>> group, string scenario) =>
+            group.Where(r => r["scenario"] == scenario).ToList();
+        var flags = LabLogic.Flags(cells.Select(c => new BenchPoint
+        {
+            Weapon = c.Key.weapon, Level = Level(c.Key.level),
+            CrowdDps = Mean(Of(c, "crowd"), "dps"), BossDps = Mean(Of(c, "boss"), "dps")
+        }).ToList());
+        string Wasted(List<Dictionary<string, string>> r) => Mean(r, "hits") == 0 ? "-" : (Mean(r, "wasted_hits") / Mean(r, "hits")).ToString("P0");
+        text.Append("\n## Weapons\n\n| weapon | level | crowd DPS | boss DPS | crowd kills | wasted hits, crowd | wasted hits, boss | seeds | flag |\n|---|---|---|---|---|---|---|---|---|\n");
+        foreach (var c in cells.OrderBy(c => c.Key.level == "max" ? "9" : c.Key.level).ThenByDescending(c => Mean(Of(c, "crowd"), "dps")))
+        {
+            List<Dictionary<string, string>> crowd = Of(c, "crowd"), boss = Of(c, "boss");
+            flags.TryGetValue((c.Key.weapon, Level(c.Key.level)), out string flag);
+            text.Append($"| {c.Key.weapon} | {c.Key.level} | {Mean(crowd, "dps"):F1} | {Mean(boss, "dps"):F1} | {Mean(crowd, "kills"):F0} | {Wasted(crowd)} | {Wasted(boss)} | {crowd.Count} | {flag ?? "-"} |\n");
+        }
+        text.Append("\nPassive items and upgrades are not judged.\n");
+    }
+
+    static void DifficultyTable(StringBuilder text, List<Dictionary<string, string>> runs, List<Dictionary<string, string>> windows,
+        List<Dictionary<string, string>> arrivals, List<Dictionary<string, string>> bosses)
+    {
+        if (runs.Count == 0) return;
+        string Id(Dictionary<string, string> r) => $"{r["character"]}|{r["bot"]}|{r["seed"]}";
+        var byRun = windows.ToLookup(Id);
+        var traces = runs.Select(r => new RunTrace
+        {
+            Bot = r["bot"], EndTime = Parse(r["end_time"]), Died = r["ending"] == "death",
+            DamagePerWindow = byRun[Id(r)].OrderBy(w => Parse(w["window_start"])).Select(w => Parse(w["damage_taken"])).ToList()
+        }).ToList();
+        string Clock(float s) => $"{(int)s / 60}:{(int)s % 60:00}";
+
+        text.Append("\n## Difficulty over time\n\n| window from | bot | runs alive | died | mean damage taken | mean enemies |\n|---|---|---|---|---|---|\n");
+        for (int w = 0; w * 30f < traces.Max(t => t.EndTime); w++)
+            foreach (var bot in runs.GroupBy(r => r["bot"]).OrderBy(g => g.Key))
+            {
+                float start = w * 30f;
+                var alive = bot.Where(r => Parse(r["end_time"]) > start).ToList();
+                if (alive.Count == 0) continue;
+                var here = alive.SelectMany(r => byRun[Id(r)].Where(x => Parse(x["window_start"]) == start)).ToList();
+                if (here.Count == 0) continue;
+                int died = alive.Count(r => r["ending"] == "death" && Parse(r["end_time"]) <= start + 30f);
+                text.Append($"| {Clock(start)} | {bot.Key} | {alive.Count} | {died} | {Mean(here, "damage_taken"):F0} | {Mean(here, "enemies_mean"):F0} |\n");
+            }
+
+        text.Append("\n## Difficulty jumps (both bots)\n\n");
+        var jumps = LabLogic.DifficultyJumps(traces);
+        if (jumps.Count == 0) text.Append("None.\n");
+        foreach (Jump jump in jumps)
+        {
+            float start = jump.Window * 30f;
+            bool Within(string time) => Parse(time) >= start && Parse(time) < start + 30f;
+            // "Arrived": first seen in this window or the one before, in at least one run.
+            var enemies = arrivals.GroupBy(Id).SelectMany(g => g.Where(a => Parse(a["first_seen"]) >= start - 30f && Parse(a["first_seen"]) < start + 30f))
+                .Select(a => a["enemy"]).Distinct().OrderBy(n => n).ToList();
+            var boss = bosses.Where(b => Within(b["spawned"])).Select(b => b["boss"]).Distinct().ToList();
+            text.Append($"- {Clock(start)}-{Clock(start + 30f)}: {(jump.Deaths ? "deaths" : "")}{(jump.Deaths && jump.Damage ? " and " : "")}{(jump.Damage ? "damage doubled" : "")}; " +
+                $"new enemies: {(enemies.Count == 0 ? "none" : string.Join(", ", enemies))}; boss: {(boss.Count == 0 ? "none" : string.Join(", ", boss))}; " +
+                $"fewest living runs of a bot: {jump.FewestAlive}{(jump.FewestAlive < 5 ? " (weak evidence)" : "")}\n");
+        }
+
+        var stuck = runs.Where(r => r["stuck_reason"] != "").ToList();
+        text.Append("\n## Stuck runs\n\n");
+        if (stuck.Count == 0) text.Append("None.\n");
+        foreach (var r in stuck)
+            text.Append($"- {r["character"]} bot {r["bot"]} seed {r["seed"]} at {r["stuck_time"]} s: {r["stuck_reason"]}\n");
     }
 
     static void PilotTable(StringBuilder text, List<Dictionary<string, string>> rows)

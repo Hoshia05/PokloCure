@@ -27,10 +27,48 @@ public class LabLogicTests
         Assert.AreEqual(LabLogic.Weak, flags[("weak", 1)]);
         Assert.AreEqual(LabLogic.Weak, flags[("zero", 1)]);
         Assert.AreEqual(LabLogic.Strong, flags[("strong", 1)]);
-        Assert.IsFalse(flags.ContainsKey(("specialist", 1)));
+        Assert.AreEqual(LabLogic.CrowdSpecialist, flags[("specialist", 1)]);
         Assert.IsFalse(flags.ContainsKey(("halfExactly", 1)));
         Assert.IsFalse(flags.ContainsKey(("doubleExactly", 1)));
         Assert.AreEqual(LabLogic.Strong, flags[("weak", 3)]);
+    }
+
+    [Test]
+    public void Flags_StrongInOneScenarioAndWeakInTheOther_IsASpecialist()
+    {
+        var flags = LabLogic.Flags(new List<BenchPoint>
+        {
+            P("a", 100, 100), P("b", 100, 100), P("c", 100, 100), P("d", 100, 100),
+            P("crowdOnly", 500, 10), P("bossOnly", 10, 500)
+        });
+        Assert.AreEqual(LabLogic.CrowdSpecialist, flags[("crowdOnly", 1)]);
+        Assert.AreEqual(LabLogic.BossSpecialist, flags[("bossOnly", 1)]);
+    }
+
+    [Test]
+    public void RelativeChange_AZeroBaselineCannotBeCompared()
+    {
+        Assert.AreEqual(0.1, LabLogic.RelativeChange(100, 110).Value, 1e-9);
+        Assert.IsNull(LabLogic.RelativeChange(0, 0));
+        Assert.IsNull(LabLogic.RelativeChange(0, 5));
+    }
+
+    [Test]
+    public void Wasted_IsAnyHitOnAnEnemyAlreadyNearlyDead()
+    {
+        Assert.IsTrue(LabLogic.IsWasted(3f, 13f));
+        Assert.IsFalse(LabLogic.IsWasted(13f, 13f), "a one-shot of a healthy enemy is not wasted");
+        Assert.IsFalse(LabLogic.IsWasted(25f, 100f));
+    }
+
+    [Test]
+    public void Resume_RefusesAFinishedRunMadeWithOtherSettings()
+    {
+        LabLogic.CheckSameSettings("r1", "step=0.1 code=abc", "step=0.1 code=abc");
+        var error = Assert.Throws<System.InvalidOperationException>(
+            () => LabLogic.CheckSameSettings("r1", "step=0.1 code=abc", "step=0.05 code=abc"));
+        StringAssert.Contains("r1", error.Message);
+        Assert.Throws<System.InvalidOperationException>(() => LabLogic.CheckSameSettings("r1", null, "step=0.05 code=abc"));
     }
 
     static RunTrace Run(string bot, float end, bool died, params float[] damage) =>

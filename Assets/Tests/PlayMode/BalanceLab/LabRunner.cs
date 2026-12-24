@@ -110,6 +110,32 @@ public partial class BalanceLab : GameDriver
                                 job.Weapon = weapon; job.Level = level; job.Scenario = scenario;
                             }
                 break;
+            case "repeat":   // the same job twice; start -c1- and -c2- separately to compare two processes
+                foreach (int copy in new[] { 1, 2 })
+                {
+                    foreach (string weapon in Weapons)
+                    {
+                        Job job = Add($"repeat-{weapon}-c{copy}", "bench", _step, 1);
+                        job.Weapon = weapon; job.Level = 3; job.Scenario = "crowd"; job.Variant = "base";
+                    }
+                    Job all = Add($"repeat-all-c{copy}", "speed", _step, 1);
+                    all.Level = 3;
+                }
+                break;
+            case "probe":    // why does TigerPaw deal nothing when all shared weapons are held together?
+                foreach (var (name, list) in new[]
+                         {
+                             ("alone", "TigerPawSO"),
+                             ("disgust", "TigerPawSO+DisgustSO"),
+                             ("all-but-disgust", "TomahawkSO+TigerFireSO+PileBunkerSO+ShotgunSO+ShotgunHitSO+TigerPawSO"),
+                             ("all", "DisgustSO+TomahawkSO+TigerFireSO+PileBunkerSO+ShotgunSO+ShotgunHitSO+TigerPawSO")
+                         })
+                    foreach (int seed in Seeds(_seeds))
+                    {
+                        Job job = Add("probe-" + name, "probe", _step, seed);
+                        job.Weapon = list; job.Level = 3; job.Scenario = "crowd";
+                    }
+                break;
             case "full":
                 // Seed first, so that a batch cut short still covers every character and bot.
                 foreach (int seed in Seeds(_seeds))
@@ -156,7 +182,14 @@ public partial class BalanceLab : GameDriver
 
         bool first = true;
         foreach (string id in LabLogic.Pending(jobs.Keys.ToList(), int.Parse(shard[0]), int.Parse(shard[1]),
-                     id => Directory.Exists(Path.Combine(runs, id)), Stop))
+                     id =>
+                     {
+                         string done = Path.Combine(runs, id);
+                         if (!Directory.Exists(done)) return false;
+                         string saved = Path.Combine(done, "settings.txt");
+                         LabLogic.CheckSameSettings(id, File.Exists(saved) ? File.ReadAllText(saved) : null, Settings(jobs[id]));
+                         return true;
+                     }, Stop))
         {
             if (!first)
             {
@@ -181,10 +214,15 @@ public partial class BalanceLab : GameDriver
             if (Directory.Exists(temp)) Directory.Delete(temp, true);
             Directory.CreateDirectory(temp);
             foreach (var file in files) File.WriteAllText(Path.Combine(temp, file.Key), file.Value.ToString(), new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(temp, "settings.txt"), Settings(job));
             Directory.Move(temp, Path.Combine(runs, id));
             Debug.Log($"[LAB] done {id} in {clock.Elapsed.TotalSeconds:F1}s wall");
         }
     }
+
+    string Settings(Job j) =>
+        $"code={Arg("-labCode", "?")} kind={j.Kind} weapon={j.Weapon} scenario={j.Scenario} variant={j.Variant} level={j.Level} " +
+        $"character={j.Character} bot={j.Bot} seed={j.Seed} step={F(j.Step)} enemies={j.Enemies} off={_off}";
 
     static StringBuilder Csv(Dictionary<string, StringBuilder> files, string name, params object[] header)
     {
