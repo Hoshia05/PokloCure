@@ -5,7 +5,9 @@ Re-running continues where it stopped (finished runs are skipped). To stop betwe
   .\run-lab.ps1 -Plan pilot|step|known|speed|bench|full|inventory|report -Results <folder>
 
 Never runs from 19:00 to 01:00 or while OBS or an interactive Unity Editor is running. Starts only with no other
-Unity process and 8 GB free; stops under 4 GB free or past 3 Unity processes (rules in lab-guard.ps1). If a rule breaks during a run, the lab's
+Unity.exe process and 8 GB free; stops under 4 GB free or past 3 Unity.exe processes (rules in lab-guard.ps1).
+The limit of 3 counts Unity.exe (main program and import workers). Unity's small service programs are not counted,
+but they are kept at lower priority and logged. If a rule breaks during a run, the lab's
 own processes are ended by id; the unfinished run is repeated next time.
 #>
 param(

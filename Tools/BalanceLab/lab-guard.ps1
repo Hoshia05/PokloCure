@@ -15,8 +15,8 @@ function Get-RunAction {
     'none'
 }
 
-# One lab job at a time: Unity and its helpers stay within 3 processes, so no other Unity may be running,
-# and there must be 8 GB free to start.
+# One lab job at a time: at most 3 Unity.exe processes (main program and import workers), so no other Unity.exe
+# may be running, and there must be 8 GB free to start. Unity's small service programs are not counted.
 function Test-RoomToStart {
     param([int]$UnityCount, [double]$FreeGB)
     $UnityCount -eq 0 -and $FreeGB -ge 8

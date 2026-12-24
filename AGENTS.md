@@ -14,7 +14,7 @@ Unity `6000.5.2f1`, no separate build step: a test run compiles the project firs
 ## Balance lab
 Bots play headless and write balance numbers. Code: `Assets/Tests/PlayMode/BalanceLab/`, category `Lab`.
 - The lab run shows as skipped in normal test runs; it only starts when `-labResults` is passed. Its small logic tests run with the other tests.
-- Start it with `Tools\BalanceLab\run-lab.ps1 -Plan <inventory|speed|step|known|pilot|bench|full|report|repeat|probe> -Results <folder> -Checkout <project folder>`. It runs one lab job at a time and starts only with no other Unity process and 8 GB free. The lab code must be committed. `report` stops if a plan is incomplete or made by another commit.
+- Start it with `Tools\BalanceLab\run-lab.ps1 -Plan <inventory|speed|step|known|pilot|bench|full|report|repeat|probe> -Results <folder> -Checkout <project folder>`. It runs one lab job at a time and starts only with no other `Unity.exe` process and 8 GB free, and stops under 4 GB. The limit of 3 counts `Unity.exe` (main program and import workers); Unity's small service programs are not counted but are kept at lower priority and logged. The lab code must be committed. `report` stops if a plan is incomplete or made by another commit.
 - The launcher's PC rules are checked by `Tools\BalanceLab\lab-guard.tests.ps1`.
 - A file named `STOP` in the results folder stops the run between runs; starting again skips finished runs made with the same commit and settings.
 - Numbers come from a development-only event in `EnemyScript.TakeDamage`. The lab changes item values only in memory, never in assets.

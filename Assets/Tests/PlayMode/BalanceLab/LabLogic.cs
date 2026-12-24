@@ -37,7 +37,7 @@ public static class LabLogic
     public static (string source, bool certain) SourceLabel(IEnumerable<string> candidates, bool projectile, bool hitterKnown)
     {
         var names = candidates.Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
-        bool certain = hitterKnown && names.Count == 1;
+        bool certain = hitterKnown && names.Count == 1 && names[0] != "unknown";
         string who = (names.Count == 0 ? "unknown" : string.Join(" or ", names)) + (projectile ? " (projectile)" : "");
         return (certain ? who : "unsure: " + who, certain);
     }

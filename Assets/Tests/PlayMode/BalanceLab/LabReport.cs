@@ -39,6 +39,91 @@ public partial class BalanceLab
     static bool EnoughSeeds(string plan, int seeds) =>
         plan == "full" ? seeds >= 5 : plan == "pilot" ? seeds == 1 : plan == "inventory" || plan == "repeat" || seeds == 3;
 
+    // Every weapon any character can be offered: what the speed jobs hold.
+    static readonly string[] SharedWeapons =
+        { "DisgustSO", "TomahawkSO", "TigerFireSO", "PileBunkerSO", "ShotgunSO", "ShotgunHitSO", "TigerPawSO" };
+
+    // Each file of a run, and each row in it, must be what that run was asked to make.
+    List<string> RowProblems(Job job, string dir)
+    {
+        var problems = new List<string>();
+        bool full = job.Kind == "full";
+        string[] files = full ? new[] { "run.csv", "items.csv", "windows.csv", "damage.csv", "bosses.csv", "arrivals.csv", "errors.csv" }
+            : job.Kind == "inventory" ? new[] { "inventory.csv" }
+            : job.Variant == "profile" ? new[] { "bench.csv", "profile.csv" }
+            : new[] { "bench.csv" };
+        foreach (string extra in Directory.GetFiles(dir, "*.csv").Select(Path.GetFileName).Except(files))
+            problems.Add($"{job.Id}: {extra} does not belong to this run");
+
+        var rows = new Dictionary<string, List<Dictionary<string, string>>>();
+        foreach (string file in files)
+        {
+            string path = Path.Combine(dir, file);
+            string[] lines = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
+            if (lines.Length == 0) { problems.Add($"{job.Id}: {file} is missing or empty"); continue; }
+            var head = Cells(lines[0]);
+            var cells = lines.Skip(1).Select(Cells).ToList();
+            if (cells.Any(c => c.Count != head.Count)) problems.Add($"{job.Id}: {file} has a broken row");
+            rows[file] = cells.Select(c => c.Zip(head, (v, h) => (h, v)).ToDictionary(x => x.h, x => x.v)).ToList();
+        }
+
+        string Key(Dictionary<string, string> row, string[] columns) =>
+            string.Join("|", columns.Select(c => row.TryGetValue(c, out string v) ? v : "?"));
+        void NoRepeats(string file, params string[] columns)
+        {
+            if (rows.TryGetValue(file, out var found) && found.GroupBy(r => Key(r, columns)).Any(g => g.Count() > 1))
+                problems.Add($"{job.Id}: {file} repeats a row");
+        }
+        void NotEmpty(string file)
+        {
+            if (rows.TryGetValue(file, out var found) && found.Count == 0) problems.Add($"{job.Id}: {file} has no rows");
+        }
+        // These rows, each exactly once, and no others.
+        void Exactly(string file, IEnumerable<string> wanted, params string[] columns)
+        {
+            if (!rows.TryGetValue(file, out var found)) return;
+            var have = found.Select(r => Key(r, columns)).OrderBy(k => k, StringComparer.Ordinal);
+            if (!have.SequenceEqual(wanted.OrderBy(k => k, StringComparer.Ordinal)))
+                problems.Add($"{job.Id}: {file} does not hold exactly the expected rows");
+        }
+
+        if (job.Kind == "inventory")
+        {
+            NotEmpty("inventory.csv");
+            NoRepeats("inventory.csv", "asset");
+        }
+        else if (!full)
+        {
+            bool speed = job.Kind == "speed";
+            Exactly("bench.csv", (speed ? SharedWeapons : job.Weapon.Split('+')).Select(weapon => string.Join("|",
+                    job.Plan, weapon, job.Level == 0 ? "max" : F(job.Level), !speed && job.Scenario == "boss" ? "boss" : "crowd",
+                    job.Variant, F(job.Step), F(job.Seed))),
+                "plan", "weapon", "level", "scenario", "variant", "step", "seed");
+            NotEmpty("profile.csv");
+            NoRepeats("profile.csv", "player_loop_step");
+        }
+        else
+        {
+            string who = string.Join("|", job.Character, job.Bot, F(job.Seed));
+            string[] owner = { "character", "bot", "seed" };
+            Exactly("run.csv", new[] { who + "|" + F(job.Step) }, "character", "bot", "seed", "step");
+            foreach (var file in rows.Where(f => f.Key != "run.csv"))
+                if (file.Value.Any(r => Key(r, owner) != who)) problems.Add($"{job.Id}: {file.Key} has a row of another run");
+            NoRepeats("windows.csv", "window_start");
+            NoRepeats("arrivals.csv", "enemy");
+            NoRepeats("items.csv", "item", "level");
+            NoRepeats("damage.csv", "source");
+            NoRepeats("bosses.csv", "boss", "spawned");
+            NotEmpty("windows.csv");
+            NotEmpty("items.csv");
+            // Header only is real for bosses and errors, and for a very short run also for damage and arrivals.
+            var run = rows.TryGetValue("run.csv", out var found) && found.Count > 0 ? found[0] : null;
+            if (run != null && run.GetValueOrDefault("kills", "0") != "0") NotEmpty("damage.csv");
+            if (run != null && Parse(run.GetValueOrDefault("end_time", "0")) >= 30f) NotEmpty("arrivals.csv");
+        }
+        return problems;
+    }
+
     // Reads each plan on its own and stops if a run is missing, doubled or from another commit.
     public void Report(string results, string code)
     {
@@ -63,7 +148,11 @@ public partial class BalanceLab
             _off = first.Groups[3].Value;
             // The step plan runs each step of its own; the others share one.
             var wanted = Expected(plan, seeds, plan == "step" || plan == "inventory" ? _step : Parse(first.Groups[2].Value), code);
-            problems.AddRange(LabLogic.InputProblems(wanted, actual).Select(p => plan + ": " + p));
+            var input = LabLogic.InputProblems(wanted, actual);
+            problems.AddRange(input.Select(p => plan + ": " + p));
+            if (input.Count == 0)
+                foreach (Job job in Plan(plan))
+                    problems.AddRange(RowProblems(job, Path.Combine(results, "runs", job.Id)));
         }
         if (problems.Count > 0)
             throw new InvalidOperationException($"No report: {problems.Count} problems with the input, such as: {string.Join("; ", problems.Take(8))}");
@@ -97,7 +186,7 @@ public partial class BalanceLab
         SpeedTable(text, Table("speed", "bench.csv"), Table("speed", "profile.csv"));
         RepeatTable(text);
         ProbeTable(text, Table("probe", "bench.csv"));
-        WeaponTable(text, Table("bench", "bench.csv"));
+        WeaponTable(text, Table("bench", "bench.csv"), Table("known", "bench.csv"));
         foreach (string plan in new[] { "pilot", "full" })
         {
             var runs = Table(plan, "run.csv");
@@ -231,7 +320,7 @@ public partial class BalanceLab
             text.Append($"| {set.Key.Item2} | {Mean(set, "damage"):F0} | {Mean(set, "hits"):F0} | {Mean(set, "enemy_at_player_share"):P1} |\n");
     }
 
-    static void WeaponTable(StringBuilder text, List<Dictionary<string, string>> rows)
+    static void WeaponTable(StringBuilder text, List<Dictionary<string, string>> rows, List<Dictionary<string, string>> known)
     {
         if (rows.Count == 0) return;
         int Level(string level) => level == "max" ? 0 : int.Parse(level);
@@ -257,6 +346,34 @@ public partial class BalanceLab
         }
         text.Append("\nA flag is given only if it holds in each of the 3 seeds, else \"unclear\". Differences under 10% (30% for PileBunker) mean nothing. " +
             "Boss4 is replaced when it dies. Passive items and upgrades are not judged.\n");
+        ZeroCase(text, rows, known);
+    }
+
+    // The zero-multiplier YeomRockGun takes the normal one's place in a copy of the level-3 comparison, seed by
+    // seed. It must come out too weak. The table above is not touched.
+    static void ZeroCase(StringBuilder text, List<Dictionary<string, string>> bench, List<Dictionary<string, string>> known)
+    {
+        const string gun = "YeomRockGunSO";
+        var zero = known.Where(r => r["variant"] == "zero").ToList();
+        var level3 = bench.Where(r => r["level"] == "3").ToList();
+        var seeds = level3.Select(r => r["seed"]).Distinct().ToList();
+        double Dps(IEnumerable<Dictionary<string, string>> rows, string seed, string scenario) =>
+            Mean(rows.Where(r => r["seed"] == seed && r["scenario"] == scenario), "dps");
+        if (seeds.Count == 0 || seeds.Any(s => new[] { "crowd", "boss" }.Any(c => !zero.Any(r => r["seed"] == s && r["scenario"] == c))))
+        {
+            text.Append("\n**Zero case check failed**: there is no zero-multiplier run for every seed.\n");
+            return;
+        }
+        var flags = LabLogic.FlagsOverSeeds(seeds.Select(seed => (IList<BenchPoint>)level3.Select(r => r["weapon"]).Distinct()
+            .Select(weapon =>
+            {
+                var rows = weapon == gun ? zero : level3.Where(r => r["weapon"] == weapon).ToList();
+                return new BenchPoint { Weapon = weapon, Level = 3, CrowdDps = Dps(rows, seed, "crowd"), BossDps = Dps(rows, seed, "boss") };
+            }).ToList()));
+        flags.TryGetValue((gun, 3), out string flag);
+        text.Append(flag == LabLogic.Weak
+            ? "\nZero case in the level-3 comparison: probably too weak in every seed, as it must be.\n"
+            : $"\n**Zero case check failed**: the zero-multiplier {gun} came out \"{flag ?? "no flag"}\", not \"{LabLogic.Weak}\".\n");
     }
 
     static void DifficultyTable(StringBuilder text, List<Dictionary<string, string>> runs, List<Dictionary<string, string>> windows,

@@ -185,6 +185,8 @@ public class LabLogicTests
         Assert.AreEqual(("Monkey", true), LabLogic.SourceLabel(new[] { "Monkey", "Monkey" }, false, true));
         Assert.AreEqual(("unsure: MeleeDongja or Monkey", false), LabLogic.SourceLabel(new[] { "Monkey", "MeleeDongja" }, false, true));
         Assert.AreEqual(("unsure: unknown", false), LabLogic.SourceLabel(new string[0], false, true));
+        Assert.AreEqual(("unsure: unknown (projectile)", false), LabLogic.SourceLabel(new[] { "unknown" }, true, true),
+            "a sole unknown candidate names no source");
         Assert.AreEqual(("NinjaDongja (projectile)", true), LabLogic.SourceLabel(new[] { "NinjaDongja" }, true, true));
         // The shot that hit could not be picked out, so even a single candidate is not certain.
         Assert.AreEqual(("unsure: NinjaDongja (projectile)", false), LabLogic.SourceLabel(new[] { "NinjaDongja" }, true, false));
@@ -266,4 +268,112 @@ public class LabLogicTests
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
+
+    // A results folder whose every run holds exactly the rows its job asks for.
+    static void Fake(BalanceLab lab, string folder, string plan, int seeds, Func<string, string, double> dps = null)
+    {
+        foreach (var run in lab.Expected(plan, seeds, 0.0166667f, "abc"))
+        {
+            string dir = Path.Combine(folder, "runs", run.Key);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "settings.txt"), run.Value);
+            string Field(string name) => Regex.Match(run.Value, " " + name + "=(\\S*)").Groups[1].Value;
+            void Write(string file, params string[] lines) => File.WriteAllLines(Path.Combine(dir, file), lines);
+            if (Field("kind") != "full")
+            {
+                double value = dps?.Invoke(Field("variant"), Field("weapon")) ?? 10;
+                Write("bench.csv", "plan,kind,weapon,level,scenario,variant,step,seed,damage,dps,kills,hits,wasted_hits",
+                    $"{plan},{Field("kind")},{Field("weapon")},{(Field("level") == "0" ? "max" : Field("level"))},{Field("scenario")}," +
+                    $"{Field("variant")},{Field("step")},{Field("seed")},{value * 60},{value},1,100,0");
+                continue;
+            }
+            string who = $"{Field("character")},{Field("bot")},{Field("seed")}";
+            Write("run.csv", "character,bot,seed,step,ending,end_time,last_hit_by,last_hit_certain,level,level_ups,boxes,kills,net_hp_lost,stuck_reason,stuck_time,errors,wall_seconds",
+                $"{who},{Field("step")},death,45,Monkey,certain,3,2,0,5,50,,,0,2");
+            Write("windows.csv", "character,bot,seed,window_start,net_hp_lost,enemies_at_end,enemies_mean", $"{who},0,20,10,10", $"{who},30,30,20,15");
+            Write("items.csv", "character,bot,seed,time,item,level", $"{who},0,FlailSO,1");
+            Write("damage.csv", "character,bot,seed,source,damage,hits,kills", $"{who},FlailSO,100,10,5");
+            Write("bosses.csv", "character,bot,seed,boss,spawned,killed");
+            Write("arrivals.csv", "character,bot,seed,enemy,first_seen", $"{who},Monkey,1");
+            Write("errors.csv", "character,bot,seed,time,error");
+        }
+    }
+
+    static void InFolder(Action<BalanceLab, string> test)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "lab-rows-" + Guid.NewGuid().ToString("N"));
+        try { test(new BalanceLab(), folder); }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    // Changes one file of the first run, expects no report, and puts the file back.
+    static void Refused(BalanceLab lab, string folder, string prefix, string file, Func<List<string>, IEnumerable<string>> change, string why)
+    {
+        string path = Path.Combine(Directory.GetDirectories(Path.Combine(folder, "runs"), prefix + "*")[0], file);
+        string[] good = File.ReadAllLines(path);
+        File.WriteAllLines(path, change(good.ToList()).ToArray());
+        var error = Assert.Throws<InvalidOperationException>(() => lab.Report(folder, "abc"), why);
+        StringAssert.Contains(file, error.Message, why);
+        File.WriteAllLines(path, good);
+    }
+
+    static IEnumerable<string> Doubled(List<string> lines) => lines.Append(lines.Last());
+    static IEnumerable<string> Dropped(List<string> lines) => lines.Take(lines.Count - 1);
+    static Func<List<string>, IEnumerable<string>> Cell(int column, string value) => lines =>
+    {
+        var cells = lines[1].Split(',');
+        cells[column] = value;
+        lines[1] = string.Join(",", cells);
+        return lines;
+    };
+
+    [Test]
+    public void Report_RefusesBadBenchRows() => InFolder((lab, folder) =>
+    {
+        Fake(lab, folder, "known", 3);
+        lab.Report(folder, "abc");
+        Refused(lab, folder, "known-", "bench.csv", Doubled, "a doubled row");
+        Refused(lab, folder, "known-", "bench.csv", Dropped, "a missing row leaves an empty file");
+        Refused(lab, folder, "known-", "bench.csv", Cell(7, "9"), "a row with another seed");
+        Refused(lab, folder, "known-", "bench.csv", Cell(2, "FlailSO"), "a row of another weapon");
+        lab.Report(folder, "abc");
+    });
+
+    [Test]
+    public void Report_RefusesBadRunRows() => InFolder((lab, folder) =>
+    {
+        Fake(lab, folder, "pilot", 1);
+        lab.Report(folder, "abc");
+        Refused(lab, folder, "full-", "run.csv", Doubled, "a doubled run row");
+        Refused(lab, folder, "full-", "run.csv", Dropped, "a missing run row");
+        Refused(lab, folder, "full-", "run.csv", Cell(2, "9"), "a run row with another seed");
+        foreach (string file in new[] { "windows.csv", "items.csv", "arrivals.csv" })
+        {
+            Refused(lab, folder, "full-", file, Doubled, "a doubled row");
+            Refused(lab, folder, "full-", file, Cell(2, "9"), "a row of an unknown run");
+            Refused(lab, folder, "full-", file, _ => new string[0], "an empty file");
+        }
+        Refused(lab, folder, "full-", "bosses.csv", l => l.Append("YeomRock,A,9,Boss3,300,"), "a boss row of an unknown run");
+        Refused(lab, folder, "full-", "bosses.csv", l => l.Append("BlueTiger,A,1,Boss3,300,").Append("BlueTiger,A,1,Boss3,300,"), "a doubled boss row");
+        lab.Report(folder, "abc");
+    });
+
+    [Test]
+    public void Report_PutsTheZeroCaseIntoTheLevel3Comparison() => InFolder((lab, folder) =>
+    {
+        Fake(lab, folder, "bench", 3, (variant, weapon) => 30);
+        Fake(lab, folder, "known", 3, (variant, weapon) => variant == "zero" ? 5 : 30);
+        string Tables()
+        {
+            lab.Report(folder, "abc");
+            return File.ReadAllText(Path.Combine(folder, "tables.md"));
+        }
+        string tables = Tables();
+        StringAssert.Contains("Zero case in the level-3 comparison: probably too weak", tables);
+        StringAssert.DoesNotContain("check failed", tables);
+        StringAssert.IsMatch("\\| YeomRockGunSO \\| 3 \\|[^\n]*\\| - \\|", tables, "the real weapon keeps its own numbers and flag");
+
+        Fake(lab, folder, "known", 3, (variant, weapon) => 30);
+        StringAssert.Contains("check failed", Tables());
+    });
 }
