@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 
 function Test-Obs { [bool](Get-Process obs64 -ErrorAction SilentlyContinue) }
 function Get-UnityProcesses { @(Get-CimInstance Win32_Process -Filter "Name='Unity.exe'") }
-function Test-Editor { [bool](Get-UnityProcesses | Where-Object { $_.CommandLine -notmatch '(?i)-batchmode' }) }
+function Test-Editor { Test-EditorAmong (Get-UnityProcesses) -OwnIds @() }
 # Why nothing may be started now.
 function Get-Blocker {
     $now = Get-Date
@@ -109,7 +109,7 @@ while ($running = @($started | Where-Object { -not $_.HasExited })) {
     $unity = Get-UnityProcesses
     $mostSeen = [math]::Max($mostSeen, $unity.Count)
     $state = @{ Now = Get-Date; KillAt = $KillAt; Obs = Test-Obs
-        Editor = [bool]($unity | Where-Object { $_.CommandLine -notmatch '(?i)-batchmode' })
+        Editor = Test-EditorAmong $unity -OwnIds @($started | ForEach-Object { $_.Id })
         UnityCount = $unity.Count; FreeGB = Get-FreeGB }
     $action = Get-RunAction @state
     if ($action -ne 'none') {

@@ -24,5 +24,14 @@ Assert-Is $true  (Test-RoomToStart -UnityCount 1 -FreeGB 10)   'one other Unity 
 Assert-Is $false (Test-RoomToStart -UnityCount 2 -FreeGB 10)   'two others'
 Assert-Is $false (Test-RoomToStart -UnityCount 0 -FreeGB 6.4)  'not enough memory'
 
+# Windows gives no command line for a process that has only just started.
+function Unity($Id, $Line, $Parent = 0) { [pscustomobject]@{ ProcessId = $Id; ParentProcessId = $Parent; CommandLine = $Line } }
+Assert-Is $false (Test-EditorAmong @((Unity 6 $null 1)) -OwnIds 1) 'a just started child of an own process'
+Assert-Is $false (Test-EditorAmong @((Unity 1 $null), (Unity 2 'Unity.exe -batchMode -name AssetImportWorkerHW0')) -OwnIds 1) 'own process without a command line yet'
+Assert-Is $false (Test-EditorAmong @((Unity 3 'Unity.exe -batchmode -projectPath x')) -OwnIds @()) 'another headless Unity'
+Assert-Is $true  (Test-EditorAmong @((Unity 4 'Unity.exe -projectPath x')) -OwnIds 1) 'an interactive Editor'
+Assert-Is $true  (Test-EditorAmong @((Unity 5 $null)) -OwnIds 1) 'an unknown process without a command line'
+Assert-Is $false (Test-EditorAmong @() -OwnIds 1) 'no Unity at all'
+
 if ($failed) { Write-Host "$failed failed"; exit 1 }
 Write-Host 'all guard checks passed'
