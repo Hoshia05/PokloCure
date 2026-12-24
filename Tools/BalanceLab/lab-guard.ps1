@@ -15,9 +15,9 @@ function Get-RunAction {
     'none'
 }
 
-# At most 3 Unity processes on the whole PC, and a new one can bring an import worker with it.
-# Memory: keep 4 GB free, assuming a process needs about 2.5 GB.
+# One lab job at a time: Unity and its helpers stay within 3 processes, so no other Unity may be running,
+# and there must be 8 GB free to start.
 function Test-RoomToStart {
     param([int]$UnityCount, [double]$FreeGB)
-    $UnityCount + 2 -le 3 -and $FreeGB -ge 6.5
+    $UnityCount -eq 0 -and $FreeGB -ge 8
 }

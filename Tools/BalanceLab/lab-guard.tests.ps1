@@ -18,11 +18,10 @@ Assert-Is 'kill-all'    (Act @{ Now = $day.AddHours(18.75) })       '18:45'
 Assert-Is 'kill-all'    (Act @{ Now = $day.AddHours(19.5); KillAt = $day.AddHours(23) })  'after 19:00'
 Assert-Is 'kill-all'    (Act @{ Now = $day.AddHours(0.5); KillAt = $day.AddHours(23) })   'before 01:00'
 
-# A new process brings an import worker with it, so it needs room for two.
-Assert-Is $true  (Test-RoomToStart -UnityCount 0 -FreeGB 10)   'empty machine'
-Assert-Is $true  (Test-RoomToStart -UnityCount 1 -FreeGB 10)   'one other Unity process'
-Assert-Is $false (Test-RoomToStart -UnityCount 2 -FreeGB 10)   'two others'
-Assert-Is $false (Test-RoomToStart -UnityCount 0 -FreeGB 6.4)  'not enough memory'
+# One lab job at a time: no other Unity process, and 8 GB free.
+Assert-Is $true  (Test-RoomToStart -UnityCount 0 -FreeGB 8)    'empty machine'
+Assert-Is $false (Test-RoomToStart -UnityCount 1 -FreeGB 20)   'another Unity process'
+Assert-Is $false (Test-RoomToStart -UnityCount 0 -FreeGB 7.9)  'under 8 GB free'
 
 # Windows gives no command line for a process that has only just started.
 function Unity($Id, $Line, $Parent = 0) { [pscustomobject]@{ ProcessId = $Id; ParentProcessId = $Parent; CommandLine = $Line } }

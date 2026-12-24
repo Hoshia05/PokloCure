@@ -69,7 +69,7 @@ public partial class BalanceLab
 
         yield return Settle(job.Seed);
         var hits = new HitSource(player);
-        string lastHit = "";
+        (string source, bool certain) lastHit = ("", false);
         float hp = Get<float>(player, "_characterCurrentHP");
         var arrivals = new Dictionary<string, float>();
 
@@ -101,7 +101,8 @@ public partial class BalanceLab
 
         int every = Mathf.Max(1, Mathf.RoundToInt(Decide / job.Step));
         var stuck = new StuckDetector(job.Step);
-        string stuckReason = "", ending = "", killer = "";
+        string stuckReason = "", ending = "";
+        (string source, bool certain) killer = ("", false);
         float stuckTime = -1f;
         int frame = 0, levelNow = 1, levelUps = 0, boxes = 0;
         Inventory();
@@ -120,14 +121,11 @@ public partial class BalanceLab
 
             bool dead = Get<bool>(player, "IsDead");
             float now = Get<float>(player, "_characterCurrentHP");
-            string hit = hits.Take();
-            if (hit != null)
-            {
-                float lost = Mathf.Clamp(hp - now, 0f, Mathf.Max(0f, hp));
-                taken[window] += lost;
-                totalTaken += lost;
-                lastHit = hit;
-            }
+            var hit = hits.Take();
+            if (hit.source != null) lastHit = hit;
+            float lost = LabLogic.NetHpLost(hp, now);
+            taken[window] += lost;
+            totalTaken += lost;
             hp = now;
             if (dead) { ending = "death"; killer = lastHit; break; }
             if (time >= RunEnd) { ending = "reached 18:00"; break; }
@@ -249,11 +247,11 @@ public partial class BalanceLab
             stuckTime = errors[0].time;
         }
 
-        Row(Csv(files, "run.csv", "character", "bot", "seed", "step", "ending", "end_time", "last_hit_by", "level", "level_ups",
-                "boxes", "kills", "damage_taken", "stuck_reason", "stuck_time", "errors", "wall_seconds"),
-            job.Character, job.Bot, job.Seed, job.Step, ending, time, killer, levelNow, levelUps,
+        Row(Csv(files, "run.csv", "character", "bot", "seed", "step", "ending", "end_time", "last_hit_by", "last_hit_certain", "level", "level_ups",
+                "boxes", "kills", "net_hp_lost", "stuck_reason", "stuck_time", "errors", "wall_seconds"),
+            job.Character, job.Bot, job.Seed, job.Step, ending, time, killer.source, killer.certain ? "certain" : "unsure", levelNow, levelUps,
             boxes, Get<int>(stage, "_killCount"), totalTaken, stuckReason, stuckTime < 0 ? "" : F(stuckTime), errors.Count, clock.Elapsed.TotalSeconds);
-        var windows = Csv(files, "windows.csv", "character", "bot", "seed", "window_start", "damage_taken", "enemies_at_end", "enemies_mean");
+        var windows = Csv(files, "windows.csv", "character", "bot", "seed", "window_start", "net_hp_lost", "enemies_at_end", "enemies_mean");
         for (int w = 0; w < taken.Count; w++)
             Row(windows, job.Character, job.Bot, job.Seed, w * WindowSeconds, taken[w], enemiesEnd[w],
                 samples[w] == 0 ? 0 : (float)enemiesSum[w] / samples[w]);

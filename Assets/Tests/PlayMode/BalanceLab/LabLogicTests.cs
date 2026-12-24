@@ -1,5 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 
 public class LabLogicTests
@@ -174,5 +177,93 @@ public class LabLogicTests
     {
         StringAssert.Contains("levelup", Feed(new StuckDetector(0.1f), 60, _ => 5f, "levelup", 0f));
         Assert.IsNull(Feed(new StuckDetector(0.1f), 200, _ => 5f, "levelup", 0f, i => i / 10));
+    }
+
+    [Test]
+    public void SourceLabel_OnlyOnePossibleSourceIsCertain()
+    {
+        Assert.AreEqual(("Monkey", true), LabLogic.SourceLabel(new[] { "Monkey", "Monkey" }, false, true));
+        Assert.AreEqual(("unsure: MeleeDongja or Monkey", false), LabLogic.SourceLabel(new[] { "Monkey", "MeleeDongja" }, false, true));
+        Assert.AreEqual(("unsure: unknown", false), LabLogic.SourceLabel(new string[0], false, true));
+        Assert.AreEqual(("NinjaDongja (projectile)", true), LabLogic.SourceLabel(new[] { "NinjaDongja" }, true, true));
+        // The shot that hit could not be picked out, so even a single candidate is not certain.
+        Assert.AreEqual(("unsure: NinjaDongja (projectile)", false), LabLogic.SourceLabel(new[] { "NinjaDongja" }, true, false));
+    }
+
+    static List<BenchPoint> Seed(double crowd, double boss) =>
+        new() { P("a", 30, 25), P("b", 30, 25), P("c", 30, 25), P("x", crowd, boss) };
+
+    [Test]
+    public void SeedFlags_HoldOnlyIfEverySeedAgrees()
+    {
+        var weak = LabLogic.FlagsOverSeeds(new[] { Seed(5.7, 2.9), Seed(5.6, 2.9), Seed(5.8, 2.8) });
+        Assert.AreEqual(LabLogic.Weak, weak[("x", 1)], "the zero-multiplier numbers under the half-of-median rule");
+        Assert.IsFalse(weak.ContainsKey(("a", 1)));
+        var mixed = LabLogic.FlagsOverSeeds(new[] { Seed(5, 5), Seed(5, 5), Seed(20, 5) });
+        Assert.AreEqual(LabLogic.Unclear, mixed[("x", 1)]);
+    }
+
+    [Test]
+    public void ZeroControl_SameBossHitsAndTheGamesMinimumDamagePerHit()
+    {
+        Assert.IsNull(LabLogic.ZeroProblem(true, 152, 152, 172.7));
+        Assert.IsNull(LabLogic.ZeroProblem(false, 300, 304, 344));
+        StringAssert.Contains("hits", LabLogic.ZeroProblem(true, 152, 151, 170));
+        StringAssert.Contains("per hit", LabLogic.ZeroProblem(true, 152, 152, 152));
+        StringAssert.Contains("per hit", LabLogic.ZeroProblem(false, 300, 304, 400));
+        StringAssert.Contains("hits", LabLogic.ZeroProblem(true, 152, 0, 0));
+    }
+
+    [Test]
+    public void ReportInput_StopsOnMissingExtraOrDifferentRuns()
+    {
+        var wanted = new Dictionary<string, string> { ["a"] = "code=1", ["b"] = "code=1" };
+        Assert.IsEmpty(LabLogic.InputProblems(wanted, new Dictionary<string, string>(wanted)));
+        var actual = new Dictionary<string, string> { ["a"] = "code=2", ["c"] = "code=1" };
+        var problems = string.Join("; ", LabLogic.InputProblems(wanted, actual));
+        StringAssert.Contains("missing b", problems);
+        StringAssert.Contains("not part of the plan: c", problems);
+        StringAssert.Contains("other settings or commit: a", problems);
+    }
+
+    [Test]
+    public void NetHpLost_NeverMoreThanWasLeft_AndNeverNegative()
+    {
+        Assert.AreEqual(10f, LabLogic.NetHpLost(60f, 50f));
+        Assert.AreEqual(5f, LabLogic.NetHpLost(5f, -20f));
+        Assert.AreEqual(0f, LabLogic.NetHpLost(40f, 60f));
+    }
+
+    // Two plans in one results folder, each read on its own; a missing run or another commit stops the report.
+    [Test]
+    public void Report_ReadsEachPlanSeparately_AndStopsOnBadInput()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "lab-report-" + Guid.NewGuid().ToString("N"));
+        var lab = new BalanceLab();
+        try
+        {
+            foreach (var (plan, seeds, damage) in new[] { ("known", 3, 600), ("step", 3, 60000) })
+                foreach (var run in lab.Expected(plan, seeds, 0.0166667f, "abc"))
+                {
+                    string dir = Path.Combine(folder, "runs", run.Key);
+                    Directory.CreateDirectory(dir);
+                    File.WriteAllText(Path.Combine(dir, "settings.txt"), run.Value);
+                    string Field(string name) => Regex.Match(run.Value, " " + name + "=(\\S*)").Groups[1].Value;
+                    File.WriteAllText(Path.Combine(dir, "bench.csv"),
+                        "plan,kind,weapon,level,scenario,variant,step,seed,damage,dps,kills,hits\n" +
+                        $"{plan},bench,{Field("weapon")},3,{Field("scenario")},{Field("variant")},{Field("step")},{Field("seed")},{damage},{damage / 60},1,100\n");
+                }
+            lab.Report(folder, "abc");
+            string tables = File.ReadAllText(Path.Combine(folder, "tables.md"));
+            StringAssert.Contains("| base | crowd | 10.0 |", tables, "the step plan's rows must not enter the known-answer table");
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "known-bench.csv")));
+            Assert.IsTrue(File.Exists(Path.Combine(folder, "step-bench.csv")));
+
+            Assert.Throws<InvalidOperationException>(() => lab.Report(folder, "other"));
+            Directory.Delete(Directory.GetDirectories(Path.Combine(folder, "runs"), "known-*")[0], true);
+            var missing = Assert.Throws<InvalidOperationException>(() => lab.Report(folder, "abc"));
+            StringAssert.Contains("missing", missing.Message);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
 }

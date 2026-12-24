@@ -52,10 +52,32 @@ public class LabDamageEventTests : GameDriver
         float full = Get<float>(second, "_currentHP");
 
         Call(second, "TakeDamage", 4f, 0f, false, "lab-a", 0f);
-        Assert.AreEqual(full, tracker.HpBeforeHit());
         float left = Get<float>(second, "_currentHP");
+        Assert.AreEqual(full, tracker.HpBeforeHit(full - left));
         Call(second, "TakeDamage", 1000f, 0f, false, "lab-b", 0f);
-        Assert.AreEqual(left, tracker.HpBeforeHit());
+        Assert.AreEqual(left, tracker.HpBeforeHit(left));
+        Call(first, "TakeDamage", 4f, 0f, false, "lab-c", 0f);
+        Assert.AreEqual(-1f, tracker.HpBeforeHit(999f), "a change that is not the reported damage is not this hit");
+    }
+
+    // "net HP lost" on a known hit, and what it cannot see.
+    [UnityTest]
+    public IEnumerator NetHpLost_IsTheKnownHit_ButHealingInTheSameFrameHidesIt()
+    {
+        yield return StartRun();
+        TakeOverInput();
+        ((MonoBehaviour)Stage).StopAllCoroutines();
+        float Hp() => Get<float>(Player, "_characterCurrentHP");
+
+        float before = Hp();
+        Call(Player, "TakeHit", 10f);
+        Assert.AreEqual(10f, LabLogic.NetHpLost(before, Hp()), 0.001f);
+
+        for (int i = 0; i < 20; i++) yield return null;   // invulnerability ends
+        before = Hp();
+        Call(Player, "TakeHit", 10f);
+        Call(Player, "HealHP", 10f, false);
+        Assert.AreEqual(0f, LabLogic.NetHpLost(before, Hp()), 0.001f);
     }
 
     // Evidence for the report: the game itself, not the lab, stops a damage multiplier of 0 from dealing 0.
@@ -87,8 +109,9 @@ public class LabDamageEventTests : GameDriver
         {
             Component toucher = SpawnEnemyAt("MeleeDongja", at);
             string seen = null;
-            for (int i = 0; i < 30 && seen == null; i++) { yield return null; seen = source.Take(); }
-            Assert.AreEqual("MeleeDongja", seen);
+            bool certain = false;
+            for (int i = 0; i < 30 && seen == null; i++) { yield return null; (seen, certain) = source.Take(); }
+            Assert.AreEqual(("MeleeDongja", true), (seen, certain));
             toucher.gameObject.SetActive(false);
 
             for (int i = 0; i < 20; i++)   // invulnerability ends
@@ -106,9 +129,9 @@ public class LabDamageEventTests : GameDriver
             {
                 if (Get<bool>(Stage, "IsLevelUpOpen")) Call(Stage, "LevelUpSkip");   // a paused game moves nothing
                 yield return null;
-                seen = source.Take();
+                (seen, certain) = source.Take();
             }
-            Assert.AreEqual("NinjaDongja (projectile)", seen);
+            Assert.AreEqual(("NinjaDongja (projectile)", true), (seen, certain));
         }
         finally { source.Dispose(); }
     }

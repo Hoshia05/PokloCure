@@ -31,6 +31,53 @@ public static class LabLogic
             throw new InvalidOperationException($"Finished run {run} was made with other settings. Saved: {saved ?? "none"}. Wanted: {wanted}. Use another results folder.");
     }
 
+    public const string Unclear = "unclear";
+
+    // Only one possible source may be named as fact. hitterKnown: the thing that hit is surely among the candidates.
+    public static (string source, bool certain) SourceLabel(IEnumerable<string> candidates, bool projectile, bool hitterKnown)
+    {
+        var names = candidates.Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+        bool certain = hitterKnown && names.Count == 1;
+        string who = (names.Count == 0 ? "unknown" : string.Join(" or ", names)) + (projectile ? " (projectile)" : "");
+        return (certain ? who : "unsure: " + who, certain);
+    }
+
+    // A flag counts only if every seed gives it by itself; otherwise the weapon is "unclear".
+    public static Dictionary<(string weapon, int level), string> FlagsOverSeeds(IEnumerable<IList<BenchPoint>> seeds)
+    {
+        var bySeed = seeds.Select(Flags).ToList();
+        var result = new Dictionary<(string weapon, int level), string>();
+        foreach (var key in bySeed.SelectMany(f => f.Keys).Distinct().ToList())
+        {
+            var found = bySeed.Select(f => f.TryGetValue(key, out string flag) ? flag : null).Distinct().ToList();
+            result[key] = found.Count == 1 ? found[0] : Unclear;
+        }
+        return result;
+    }
+
+    // A damage multiplier of 0 cannot give 0 damage in this game: DamageVariance leaves 1 or 2 per hit,
+    // 1.125 on average. So: the normal case's hits (exactly, on the boss) and that damage per hit, within 5%.
+    public static string ZeroProblem(bool boss, int normalHits, int zeroHits, double zeroDamage)
+    {
+        if (zeroHits == 0 || (boss && zeroHits != normalHits))
+            return $"{zeroHits} hits against {normalHits} in the normal case";
+        double perHit = zeroDamage / zeroHits;
+        return Math.Abs(perHit - 1.125) > 1.125 * 0.05 ? $"{perHit:F3} damage per hit, not 1.125" : null;
+    }
+
+    // The report reads only a complete plan made by one code version.
+    public static List<string> InputProblems(IDictionary<string, string> wanted, IDictionary<string, string> actual)
+    {
+        var problems = wanted.Keys.Where(id => !actual.ContainsKey(id)).Select(id => "missing " + id).ToList();
+        problems.AddRange(actual.Keys.Where(id => !wanted.ContainsKey(id)).Select(id => "not part of the plan: " + id));
+        problems.AddRange(actual.Keys.Where(id => wanted.TryGetValue(id, out string w) && w != actual[id])
+            .Select(id => "other settings or commit: " + id));
+        return problems;
+    }
+
+    // What a health bar shows: healing in the same frame hides damage.
+    public static float NetHpLost(float before, float after) => Math.Clamp(before - after, 0f, Math.Max(0f, before));
+
     public static double Median(IEnumerable<double> values)
     {
         var sorted = values.OrderBy(v => v).ToList();

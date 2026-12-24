@@ -20,7 +20,8 @@ public partial class BalanceLab
         float Read(Component enemy) => (float)_current.GetValue(enemy);
         public void Track(Component enemy) => _hp[enemy] = Read(enemy);
 
-        public float HpBeforeHit()
+        // -1 if the enemy whose HP changed did not lose exactly the reported damage.
+        public float HpBeforeHit(float dealt)
         {
             foreach (var pair in _hp)
             {
@@ -29,23 +30,23 @@ public partial class BalanceLab
                 Component enemy = pair.Key;
                 float before = pair.Value;
                 _hp[enemy] = now;
-                return before;
+                return Mathf.Abs(before - Mathf.Max(0f, now) - dealt) < 0.01f ? before : -1f;
             }
             return -1f;
         }
     }
 
     // What hit the player. onTakeDamage is raised inside the attacker's own call, so the call stack says
-    // whether it was a touch or a shot. A touch belongs to the enemy that has just restarted its contact timer;
-    // a shot is the projectile that disappears with the hit, and each kind of projectile has one kind of shooter.
+    // whether it was a touch or a shot. A touch comes from one of the enemies that have just restarted their
+    // contact timer; a shot from one of the projectiles overlapping the player. No extra game event is used,
+    // so a source is certain only when the candidates leave one possibility.
     public class HitSource : IDisposable
     {
         readonly Component _player;
         readonly UnityEvent _event;
         readonly UnityAction _handler;
-        readonly Dictionary<string, string> _shooters = new();
-        string _touch;
-        List<(Component shot, string shooter)> _shots;
+        readonly Dictionary<string, List<string>> _shooters = new();
+        (string source, bool certain) _last;
 
         public HitSource(Component player)
         {
@@ -54,17 +55,12 @@ public partial class BalanceLab
             {
                 if (Get(enemy, "EnemyType").ToString() != "RANGED") continue;
                 var prefab = Get<GameObject>(enemy, "RangedAttackProjectilePrefab");
-                _shooters[prefab.name] = _shooters.TryGetValue(prefab.name, out string other) ? other + " or " + enemy.name : enemy.name;
+                if (!_shooters.TryGetValue(prefab.name, out var names)) _shooters[prefab.name] = names = new List<string>();
+                names.Add(enemy.name);
             }
             _event = (UnityEvent)Get(player, "onTakeDamage");
             _handler = OnHit;
             _event.AddListener(_handler);
-        }
-
-        static string Join(IEnumerable<string> names, string none)
-        {
-            string joined = string.Join(" or ", names.Distinct().OrderBy(n => n));
-            return joined == "" ? none : joined;
         }
 
         void OnHit()
@@ -73,30 +69,27 @@ public partial class BalanceLab
             if (!shot)
             {
                 float restarted = Time.time + 0.5f;
-                _touch = Join(Object.FindObjectsByType(T("EnemyScript")).Cast<Component>()
+                _last = LabLogic.SourceLabel(Object.FindObjectsByType(T("EnemyScript")).Cast<Component>()
                     .Where(e => Mathf.Abs(Get<float>(e, "_nextContactHitTime") - restarted) < 0.001f)
-                    .Select(e => Get<Object>(e, "_enemyData").name), "unknown touch");
+                    .Select(e => Get<Object>(e, "_enemyData").name), false, true);
                 return;
             }
-            Vector2 at = _player.transform.position;
-            _shots = Object.FindObjectsByType(T("EnemyProjectileScript")).Cast<Component>()
-                .Where(p => ((Vector2)p.transform.position - at).magnitude < 5f)
-                .Select(p => (p, _shooters.TryGetValue(p.name.Replace("(Clone)", "").Trim(), out string s) ? s : "unknown"))
-                .ToList();
+            Collider2D body = _player.GetComponent<Collider2D>();
+            var all = Object.FindObjectsByType(T("EnemyProjectileScript")).Cast<Component>().ToList();
+            var touching = all.Where(p => p.TryGetComponent(out Collider2D c) && body.Distance(c).distance <= 0.05f).ToList();
+            var candidates = touching.Count > 0 ? touching
+                : all.Where(p => Vector2.Distance(p.transform.position, _player.transform.position) < 5f).ToList();
+            _last = LabLogic.SourceLabel(candidates.SelectMany(p =>
+                _shooters.TryGetValue(p.name.Replace("(Clone)", "").Trim(), out var names) ? names : new List<string> { "unknown" }),
+                true, touching.Count > 0);
         }
 
-        // The source of the last hit since the previous call, or null. Call after the frame of the hit.
-        public string Take()
+        // The source of the last hit since the previous call, or (null, false).
+        public (string source, bool certain) Take()
         {
-            string source = _touch;
-            if (_shots != null)
-            {
-                var gone = _shots.Where(s => !s.shot.gameObject.activeInHierarchy).ToList();
-                source = Join((gone.Count > 0 ? gone : _shots).Select(s => s.shooter), "unknown") + " (projectile)";
-            }
-            _touch = null;
-            _shots = null;
-            return source;
+            var last = _last;
+            _last = default;
+            return last;
         }
 
         public void Dispose() => _event.RemoveListener(_handler);

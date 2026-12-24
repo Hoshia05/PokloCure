@@ -129,15 +129,24 @@ public partial class BalanceLab
             if (nearest != null) Set(Control, "PlayerLineOfSight", ((Vector2)nearest.transform.position - centre).normalized);
         }
 
+        // An exception thrown inside a game callback is only logged, so problems are counted and asserted afterwards.
+        int unexplained = 0;
+        var errors = new List<string>();
+        Application.LogCallback onLog = (text, stack, type) =>
+        {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors.Add(text);
+        };
+        Application.logMessageReceived += onLog;
+
         Action<string, float, bool> onDamage = (name, dealt, killed) =>
         {
             Tally tally = name == null ? shockwave : names.TryGetValue(name, out Tally t) ? t : null;
-            Assert.NotNull(tally, "damage from an unexpected source: " + name);
+            if (tally == null) { unexplained++; return; }
             tally.Damage += dealt;
             tally.Hits++;
-            float before = hp.HpBeforeHit();
-            Assert.GreaterOrEqual(before, 0f, "a hit on an enemy the bench did not place");
-            if (LabLogic.IsWasted(before, maxHp)) tally.Wasted++;
+            float before = hp.HpBeforeHit(dealt);
+            if (before < 0f) unexplained++;
+            else if (LabLogic.IsWasted(before, maxHp)) tally.Wasted++;
             if (killed) tally.Kills++;
         };
 
@@ -188,15 +197,18 @@ public partial class BalanceLab
         }
         double wall = clock.Elapsed.TotalSeconds;
         damageEvent.RemoveEventHandler(null, onDamage);
+        Application.logMessageReceived -= onLog;
+        Assert.AreEqual(0, unexplained, $"{job.Id}: hits that could not be matched to a weapon and an enemy");
+        Assert.IsEmpty(errors, job.Id + ": errors logged during the bench");
         Assert.AreEqual(BenchSeconds, Elapsed - began, 0.5f, "game time");
 
-        var csv = Csv(files, "bench.csv", "kind", "weapon", "level", "scenario", "variant", "step", "seed", "enemies",
+        var csv = Csv(files, "bench.csv", "plan", "kind", "weapon", "level", "scenario", "variant", "step", "seed", "enemies",
             "damage", "dps", "kills", "hits", "wasted_hits", "enemies_supplied", "enemy_at_player_share", "wall_seconds", "held");
         foreach (var pair in names)
         {
             Object weapon = weapons.First(w => ItemName(w) == pair.Key);
             Tally t = pair.Value;
-            Row(csv, job.Kind, weapon.name, job.Level == 0 ? "max" : job.Level.ToString(), boss ? "boss" : "crowd", job.Variant,
+            Row(csv, job.Plan, job.Kind, weapon.name, job.Level == 0 ? "max" : job.Level.ToString(), boss ? "boss" : "crowd", job.Variant,
                 job.Step, job.Seed, boss ? 1 : job.Enemies, t.Damage, t.Damage / BenchSeconds, t.Kills, t.Hits, t.Wasted, supplied, (float)reached / looks, wall, speed ? "all shared" : job.Weapon);
         }
         if (recorders != null)

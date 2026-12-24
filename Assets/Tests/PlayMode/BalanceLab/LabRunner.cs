@@ -19,7 +19,7 @@ public partial class BalanceLab : GameDriver
 {
     class Job
     {
-        public string Id, Kind;
+        public string Id, Kind, Plan;
         public string Weapon, Scenario, Character, Bot, Variant = "base";
         public int Level, Seed, Enemies = 100;
         public float Step;
@@ -50,7 +50,7 @@ public partial class BalanceLab : GameDriver
         "PileBunkerSO", "ShotgunSO", "ShotgunHitSO", "TigerPawSO"
     };
 
-    string _results, _off;
+    string _results, _off, _code;
     float _step;
     int _seeds;
 
@@ -61,7 +61,7 @@ public partial class BalanceLab : GameDriver
         var jobs = new List<Job>();
         Job Add(string id, string kind, float step, int seed)
         {
-            var job = new Job { Id = id + "-s" + seed, Kind = kind, Step = step, Seed = seed };
+            var job = new Job { Id = id + "-s" + seed, Kind = kind, Plan = plan, Step = step, Seed = seed };
             jobs.Add(job);
             return job;
         }
@@ -136,6 +136,7 @@ public partial class BalanceLab : GameDriver
                         job.Weapon = list; job.Level = 3; job.Scenario = "crowd";
                     }
                 break;
+            case "pilot":
             case "full":
                 // Seed first, so that a batch cut short still covers every character and bot.
                 foreach (int seed in Seeds(_seeds))
@@ -162,12 +163,13 @@ public partial class BalanceLab : GameDriver
         _step = Parse(Arg("-labStep", "0.0166667"));
         _seeds = int.Parse(Arg("-labSeeds", "3"));
         _off = Arg("-labOff", "");
+        _code = Arg("-labCode", "?");
         string[] shard = Arg("-labShard", "0/1").Split('/');
         DateTime deadline = DateTime.Parse(Arg("-labDeadline", DateTime.Now.AddHours(1).ToString("o")), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
         LogAssert.ignoreFailingMessages = true;   // errors are recorded per run instead
         if (plan == "report")
         {
-            Report();
+            Report(_results, _code);
             yield break;
         }
 
@@ -221,7 +223,7 @@ public partial class BalanceLab : GameDriver
     }
 
     string Settings(Job j) =>
-        $"code={Arg("-labCode", "?")} kind={j.Kind} weapon={j.Weapon} scenario={j.Scenario} variant={j.Variant} level={j.Level} " +
+        $"code={_code} plan={j.Plan} seeds={_seeds} kind={j.Kind} weapon={j.Weapon} scenario={j.Scenario} variant={j.Variant} level={j.Level} " +
         $"character={j.Character} bot={j.Bot} seed={j.Seed} step={F(j.Step)} enemies={j.Enemies} off={_off}";
 
     static StringBuilder Csv(Dictionary<string, StringBuilder> files, string name, params object[] header)

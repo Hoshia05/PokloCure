@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 // Reads every finished run, merges the CSV files and writes the tables for the report.
 public partial class BalanceLab
@@ -24,38 +25,88 @@ public partial class BalanceLab
         return cells;
     }
 
-    void Report()
+    // What every finished run of a plan must have recorded: run id -> settings.
+    public Dictionary<string, string> Expected(string plan, int seeds, float step, string code)
     {
-        var merged = new Dictionary<string, List<string>>();
-        foreach (string run in Directory.GetDirectories(Path.Combine(_results, "runs")).OrderBy(d => d, StringComparer.Ordinal))
-            foreach (string file in Directory.GetFiles(run, "*.csv"))
-            {
-                string[] lines = File.ReadAllLines(file);
-                string name = Path.GetFileName(file);
-                if (!merged.TryGetValue(name, out var all)) merged[name] = all = new List<string> { lines[0] };
-                all.AddRange(lines.Skip(1));
-            }
-        foreach (var pair in merged)
-            File.WriteAllLines(Path.Combine(_results, pair.Key), pair.Value);
+        _seeds = seeds;
+        _step = step;
+        _code = code;
+        _off ??= "";
+        return Plan(plan).ToDictionary(j => j.Id, Settings);
+    }
 
-        List<Dictionary<string, string>> Table(string name)
+    // Seeds a plan must have to be reported.
+    static bool EnoughSeeds(string plan, int seeds) =>
+        plan == "full" ? seeds >= 5 : plan == "pilot" ? seeds == 1 : plan == "inventory" || plan == "repeat" || seeds == 3;
+
+    // Reads each plan on its own and stops if a run is missing, doubled or from another commit.
+    public void Report(string results, string code)
+    {
+        _results = results;
+        var plans = new SortedDictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        foreach (string run in Directory.GetDirectories(Path.Combine(results, "runs")))
         {
-            if (!merged.TryGetValue(name, out var lines)) return new();
-            var head = Cells(lines[0]);
-            return lines.Skip(1).Select(l => Cells(l).Zip(head, (v, h) => (h, v)).ToDictionary(x => x.h, x => x.v)).ToList();
+            string settings = File.ReadAllText(Path.Combine(run, "settings.txt"));
+            string plan = Regex.Match(settings, " plan=(\\S+)").Groups[1].Value;
+            if (!plans.TryGetValue(plan, out var actual)) plans[plan] = actual = new Dictionary<string, string>();
+            actual[Path.GetFileName(run)] = settings;
         }
+        var problems = new List<string>();
+        if (plans.Count == 0) problems.Add("no finished runs");
+        foreach (var (plan, actual) in plans.Select(p => (p.Key, p.Value)))
+        {
+            Match first = Regex.Match(actual.OrderBy(a => a.Key, StringComparer.Ordinal).First().Value,
+                " seeds=(\\d+) .* step=(\\S+) .* off=(.*)$");
+            if (!first.Success) { problems.Add(plan + ": unreadable settings"); continue; }
+            int seeds = int.Parse(first.Groups[1].Value);
+            if (!EnoughSeeds(plan, seeds)) problems.Add($"{plan}: made with {seeds} seeds");
+            _off = first.Groups[3].Value;
+            // The step plan runs each step of its own; the others share one.
+            var wanted = Expected(plan, seeds, plan == "step" || plan == "inventory" ? _step : Parse(first.Groups[2].Value), code);
+            problems.AddRange(LabLogic.InputProblems(wanted, actual).Select(p => plan + ": " + p));
+        }
+        if (problems.Count > 0)
+            throw new InvalidOperationException($"No report: {problems.Count} problems with the input, such as: {string.Join("; ", problems.Take(8))}");
 
-        var text = new StringBuilder("# Lab tables\n");
-        var bench = Table("bench.csv");
-        StepTable(text, bench.Where(r => r["kind"] == "bench" && r["variant"] == "base" && r["scenario"] == "crowd" && r["level"] == "3").ToList());
-        KnownTable(text, bench.Where(r => r["weapon"] == "YeomRockGunSO" && r["kind"] == "bench").ToList());
-        SpeedTable(text, bench.Where(r => r["kind"] == "speed").ToList(), Table("profile.csv"));
+        var tables = new Dictionary<(string plan, string file), List<Dictionary<string, string>>>();
+        foreach (var (plan, actual) in plans.Select(p => (p.Key, p.Value)))
+        {
+            var merged = new Dictionary<string, List<string>>();
+            foreach (string id in actual.Keys.OrderBy(i => i, StringComparer.Ordinal))
+                foreach (string file in Directory.GetFiles(Path.Combine(results, "runs", id), "*.csv"))
+                {
+                    string[] lines = File.ReadAllLines(file);
+                    string name = Path.GetFileName(file);
+                    if (!merged.TryGetValue(name, out var all)) merged[name] = all = new List<string> { lines[0] };
+                    all.AddRange(lines.Skip(1));
+                }
+            foreach (var pair in merged)
+            {
+                File.WriteAllLines(Path.Combine(results, plan + "-" + pair.Key), pair.Value);
+                var head = Cells(pair.Value[0]);
+                tables[(plan, pair.Key)] = pair.Value.Skip(1)
+                    .Select(l => Cells(l).Zip(head, (v, h) => (h, v)).ToDictionary(x => x.h, x => x.v)).ToList();
+            }
+        }
+        List<Dictionary<string, string>> Table(string plan, string file) =>
+            tables.TryGetValue((plan, file), out var rows) ? rows : new();
+
+        var text = new StringBuilder($"# Lab tables (code {code})\n");
+        StepTable(text, Table("step", "bench.csv"));
+        KnownTable(text, Table("known", "bench.csv"));
+        SpeedTable(text, Table("speed", "bench.csv"), Table("speed", "profile.csv"));
         RepeatTable(text);
-        ProbeTable(text, bench.Where(r => r["kind"] == "probe").ToList());
-        WeaponTable(text, bench.Where(r => r["kind"] == "bench" && r["variant"] == "base").ToList());
-        PilotTable(text, Table("run.csv"));
-        DifficultyTable(text, Table("run.csv"), Table("windows.csv"), Table("arrivals.csv"), Table("bosses.csv"));
-        File.WriteAllText(Path.Combine(_results, "tables.md"), text.ToString(), new UTF8Encoding(false));
+        ProbeTable(text, Table("probe", "bench.csv"));
+        WeaponTable(text, Table("bench", "bench.csv"));
+        foreach (string plan in new[] { "pilot", "full" })
+        {
+            var runs = Table(plan, "run.csv");
+            if (runs.Count == 0) continue;
+            text.Append($"\n# {(plan == "pilot" ? "Pilot" : "Full runs")}\n");
+            PilotTable(text, runs);
+            DifficultyTable(text, runs, Table(plan, "windows.csv"), Table(plan, "arrivals.csv"), Table(plan, "bosses.csv"));
+        }
+        File.WriteAllText(Path.Combine(results, "tables.md"), text.ToString(), new UTF8Encoding(false));
     }
 
     static double Mean(IEnumerable<Dictionary<string, string>> rows, string column) => rows.Average(r => (double)Parse(r[column]));
@@ -87,19 +138,38 @@ public partial class BalanceLab
 
     static void KnownTable(StringBuilder text, List<Dictionary<string, string>> rows)
     {
-        if (rows.All(r => r["variant"] == "base")) return;
-        text.Append("\n## Known answer (YeomRockGun level 3, damage per second)\n\n| case | crowd | boss | boss vs base | kills (crowd) | flag |\n|---|---|---|---|---|---|\n");
-        double baseBoss = Mean(rows.Where(r => r["variant"] == "base" && r["scenario"] == "boss"), "dps");
-        foreach (var variant in rows.GroupBy(r => r["variant"]))
+        if (rows.Count == 0) return;
+        List<Dictionary<string, string>> Of(string variant, string scenario) =>
+            rows.Where(r => r["variant"] == variant && r["scenario"] == scenario).OrderBy(r => r["seed"]).ToList();
+        text.Append("\n## Known answer (YeomRockGun level 3, means over seeds)\n\n| case | scenario | damage/s | hits | damage per hit |\n|---|---|---|---|---|\n");
+        foreach (string variant in new[] { "base", "double", "zero", "disabled" })
+            foreach (string scenario in new[] { "crowd", "boss" })
+            {
+                var r = Of(variant, scenario);
+                if (r.Count == 0) continue;
+                double hits = Mean(r, "hits");
+                text.Append($"| {variant} | {scenario} | {Mean(r, "dps"):F1} | {hits:F0} | {(hits == 0 ? "-" : (Mean(r, "damage") / hits).ToString("F3"))} |\n");
+            }
+        var problems = new List<string>();
+        foreach (string scenario in new[] { "crowd", "boss" })
+            foreach (var zero in Of("zero", scenario))
+            {
+                var normal = Of("base", scenario).FirstOrDefault(r => r["seed"] == zero["seed"]);
+                if (normal == null) continue;
+                string problem = LabLogic.ZeroProblem(scenario == "boss", (int)Parse(normal["hits"]), (int)Parse(zero["hits"]), Parse(zero["damage"]));
+                if (problem != null) problems.Add($"{scenario} seed {zero["seed"]}: {problem}");
+            }
+        if (Of("zero", "boss").Count > 0)
+            text.Append(problems.Count == 0
+                ? "\nZero multiplier control: **met** in every seed (boss hits equal to normal; 1.125 damage per hit within 5%).\n"
+                : $"\nZero multiplier control: **NOT MET**: {string.Join("; ", problems)}.\n");
+        var off = rows.Where(r => r["variant"] == "disabled").ToList();
+        if (off.Count > 0)
         {
-            double crowd = Mean(variant.Where(r => r["scenario"] == "crowd"), "dps");
-            double boss = Mean(variant.Where(r => r["scenario"] == "boss"), "dps");
-            var points = new List<BenchPoint> { new() { Weapon = variant.Key, Level = 3, CrowdDps = crowd, BossDps = boss } };
-            LabLogic.Flags(points).TryGetValue((variant.Key, 3), out string flag);
-            text.Append($"| {variant.Key} | {crowd:F1} | {boss:F1} | x{boss / baseBoss:F2} | {Mean(variant.Where(r => r["scenario"] == "crowd"), "kills"):F0} | {(boss <= 0 && crowd <= 0 ? flag + " (deals nothing)" : "-")} |\n");
+            bool nothing = off.All(r => Parse(r["damage"]) == 0);
+            var flags = LabLogic.Flags(new List<BenchPoint> { new() { Weapon = "off", Level = 3, CrowdDps = Mean(off, "dps"), BossDps = Mean(off, "dps") } });
+            text.Append($"Switched-off weapon: {(nothing ? "no damage" : "**damage was dealt**")}, flag: {(flags.TryGetValue(("off", 3), out string f) ? f : "none")}.\n");
         }
-        if (rows.Any(r => r["variant"] == "zero" && Parse(r["damage"]) > 0))
-            text.Append("\n**NOT MET:** a damage multiplier of 0 still deals damage and is not flagged (the game makes every hit do at least 1). The disabled-weapon row is an extra check, not a substitute.\n");
     }
 
     static void SpeedTable(StringBuilder text, List<Dictionary<string, string>> rows, List<Dictionary<string, string>> profile)
@@ -163,26 +233,30 @@ public partial class BalanceLab
 
     static void WeaponTable(StringBuilder text, List<Dictionary<string, string>> rows)
     {
-        var cells = rows.GroupBy(r => (weapon: r["weapon"], level: r["level"]))
-            .Where(g => g.Any(r => r["scenario"] == "crowd") && g.Any(r => r["scenario"] == "boss")).ToList();
-        if (cells.Select(c => c.Key.weapon).Distinct().Count() < 2) return;
+        if (rows.Count == 0) return;
         int Level(string level) => level == "max" ? 0 : int.Parse(level);
+        var cells = rows.GroupBy(r => (weapon: r["weapon"], level: r["level"])).ToList();
         List<Dictionary<string, string>> Of(IEnumerable<Dictionary<string, string>> group, string scenario) =>
             group.Where(r => r["scenario"] == scenario).ToList();
-        var flags = LabLogic.Flags(cells.Select(c => new BenchPoint
+        var flags = LabLogic.FlagsOverSeeds(rows.Select(r => r["seed"]).Distinct().Select(seed => (IList<BenchPoint>)cells.Select(c => new BenchPoint
         {
             Weapon = c.Key.weapon, Level = Level(c.Key.level),
-            CrowdDps = Mean(Of(c, "crowd"), "dps"), BossDps = Mean(Of(c, "boss"), "dps")
-        }).ToList());
+            CrowdDps = Mean(Of(c, "crowd").Where(r => r["seed"] == seed), "dps"),
+            BossDps = Mean(Of(c, "boss").Where(r => r["seed"] == seed), "dps")
+        }).ToList()));
+        string Range(List<Dictionary<string, string>> r) =>
+            $"{Mean(r, "dps"):F1} ({r.Min(x => Parse(x["dps"])):F1}-{r.Max(x => Parse(x["dps"])):F1})";
         string Wasted(List<Dictionary<string, string>> r) => Mean(r, "hits") == 0 ? "-" : (Mean(r, "wasted_hits") / Mean(r, "hits")).ToString("P0");
-        text.Append("\n## Weapons\n\n| weapon | level | crowd DPS | boss DPS | crowd kills | wasted hits, crowd | wasted hits, boss | seeds | flag |\n|---|---|---|---|---|---|---|---|---|\n");
-        foreach (var c in cells.OrderBy(c => c.Key.level == "max" ? "9" : c.Key.level).ThenByDescending(c => Mean(Of(c, "crowd"), "dps")))
+        text.Append("\n## Weapons\n\n| weapon | level | crowd DPS (seeds) | boss DPS (seeds) | crowd kills | Boss4 kills | wasted hits, crowd | wasted hits, boss | flag |\n|---|---|---|---|---|---|---|---|---|\n");
+        // By name: the numbers are not precise enough to rank exact places.
+        foreach (var c in cells.OrderBy(c => c.Key.level == "max" ? "9" : c.Key.level).ThenBy(c => c.Key.weapon, StringComparer.Ordinal))
         {
             List<Dictionary<string, string>> crowd = Of(c, "crowd"), boss = Of(c, "boss");
             flags.TryGetValue((c.Key.weapon, Level(c.Key.level)), out string flag);
-            text.Append($"| {c.Key.weapon} | {c.Key.level} | {Mean(crowd, "dps"):F1} | {Mean(boss, "dps"):F1} | {Mean(crowd, "kills"):F0} | {Wasted(crowd)} | {Wasted(boss)} | {crowd.Count} | {flag ?? "-"} |\n");
+            text.Append($"| {c.Key.weapon} | {c.Key.level} | {Range(crowd)} | {Range(boss)} | {Mean(crowd, "kills"):F0} | {Mean(boss, "kills"):F1} | {Wasted(crowd)} | {Wasted(boss)} | {flag ?? "-"} |\n");
         }
-        text.Append("\nPassive items and upgrades are not judged.\n");
+        text.Append("\nA flag is given only if it holds in each of the 3 seeds, else \"unclear\". Differences under 10% (30% for PileBunker) mean nothing. " +
+            "Boss4 is replaced when it dies. Passive items and upgrades are not judged.\n");
     }
 
     static void DifficultyTable(StringBuilder text, List<Dictionary<string, string>> runs, List<Dictionary<string, string>> windows,
@@ -194,11 +268,11 @@ public partial class BalanceLab
         var traces = runs.Select(r => new RunTrace
         {
             Bot = r["bot"], EndTime = Parse(r["end_time"]), Died = r["ending"] == "death",
-            DamagePerWindow = byRun[Id(r)].OrderBy(w => Parse(w["window_start"])).Select(w => Parse(w["damage_taken"])).ToList()
+            DamagePerWindow = byRun[Id(r)].OrderBy(w => Parse(w["window_start"])).Select(w => Parse(w["net_hp_lost"])).ToList()
         }).ToList();
         string Clock(float s) => $"{(int)s / 60}:{(int)s % 60:00}";
 
-        text.Append("\n## Difficulty over time\n\n| window from | bot | runs alive | died | mean damage taken | mean enemies |\n|---|---|---|---|---|---|\n");
+        text.Append("\n## Difficulty over time\n\n| window from | bot | runs alive | died | mean net HP lost | mean enemies |\n|---|---|---|---|---|---|\n");
         for (int w = 0; w * 30f < traces.Max(t => t.EndTime); w++)
             foreach (var bot in runs.GroupBy(r => r["bot"]).OrderBy(g => g.Key))
             {
@@ -208,7 +282,7 @@ public partial class BalanceLab
                 var here = alive.SelectMany(r => byRun[Id(r)].Where(x => Parse(x["window_start"]) == start)).ToList();
                 if (here.Count == 0) continue;
                 int died = alive.Count(r => r["ending"] == "death" && Parse(r["end_time"]) <= start + 30f);
-                text.Append($"| {Clock(start)} | {bot.Key} | {alive.Count} | {died} | {Mean(here, "damage_taken"):F0} | {Mean(here, "enemies_mean"):F0} |\n");
+                text.Append($"| {Clock(start)} | {bot.Key} | {alive.Count} | {died} | {Mean(here, "net_hp_lost"):F0} | {Mean(here, "enemies_mean"):F0} |\n");
             }
 
         text.Append("\n## Difficulty jumps (both bots)\n\n");
@@ -222,7 +296,7 @@ public partial class BalanceLab
             var enemies = arrivals.GroupBy(Id).SelectMany(g => g.Where(a => Parse(a["first_seen"]) >= start - 30f && Parse(a["first_seen"]) < start + 30f))
                 .Select(a => a["enemy"]).Distinct().OrderBy(n => n).ToList();
             var boss = bosses.Where(b => Within(b["spawned"])).Select(b => b["boss"]).Distinct().ToList();
-            text.Append($"- {Clock(start)}-{Clock(start + 30f)}: {(jump.Deaths ? "deaths" : "")}{(jump.Deaths && jump.Damage ? " and " : "")}{(jump.Damage ? "damage doubled" : "")}; " +
+            text.Append($"- {Clock(start)}-{Clock(start + 30f)}: {(jump.Deaths ? "deaths" : "")}{(jump.Deaths && jump.Damage ? " and " : "")}{(jump.Damage ? "net HP lost doubled" : "")}; " +
                 $"new enemies: {(enemies.Count == 0 ? "none" : string.Join(", ", enemies))}; boss: {(boss.Count == 0 ? "none" : string.Join(", ", boss))}; " +
                 $"fewest living runs of a bot: {jump.FewestAlive}{(jump.FewestAlive < 5 ? " (weak evidence)" : "")}\n");
         }
@@ -237,9 +311,9 @@ public partial class BalanceLab
     static void PilotTable(StringBuilder text, List<Dictionary<string, string>> rows)
     {
         if (rows.Count == 0) return;
-        text.Append("\n## Full runs\n\n| character | bot | seed | ending | game time | last hit by | level | kills | stuck | errors | wall s |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
+        text.Append("\n## Full runs\n\n| character | bot | seed | ending | game time | last hit by | certain? | level | kills | stuck | errors | wall s |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         foreach (var r in rows)
-            text.Append($"| {r["character"]} | {r["bot"]} | {r["seed"]} | {r["ending"]} | {Parse(r["end_time"]):F0} | {r["last_hit_by"]} | {r["level"]} | {r["kills"]} | {r["stuck_reason"]} | {r["errors"]} | {Parse(r["wall_seconds"]):F0} |\n");
+            text.Append($"| {r["character"]} | {r["bot"]} | {r["seed"]} | {r["ending"]} | {Parse(r["end_time"]):F0} | {r["last_hit_by"]} | {r["last_hit_certain"]} | {r["level"]} | {r["kills"]} | {r["stuck_reason"]} | {r["errors"]} | {Parse(r["wall_seconds"]):F0} |\n");
         double total = rows.Sum(r => (double)Parse(r["wall_seconds"]));
         text.Append($"\n{rows.Count} runs, {total / 3600:F2} h of run time in total; 60 runs at this mean would be {total / rows.Count * 60 / 3600:F1} h single-process.\n");
     }
