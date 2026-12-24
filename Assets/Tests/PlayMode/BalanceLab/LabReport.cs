@@ -56,10 +56,13 @@ public partial class BalanceLab
 
     static double Mean(IEnumerable<Dictionary<string, string>> rows, string column) => rows.Average(r => (double)Parse(r[column]));
 
+    // Rounded, so that 1/60 typed as a launch argument and 1f / 60f are one step.
+    static float StepOf(Dictionary<string, string> row) => (float)Math.Round(Parse(row["step"]), 4);
+
     static void StepTable(StringBuilder text, List<Dictionary<string, string>> rows)
     {
         if (rows.Select(r => r["step"]).Distinct().Count() < 2) return;
-        var byStep = rows.GroupBy(r => Parse(r["step"])).ToDictionary(g => g.Key,
+        var byStep = rows.GroupBy(StepOf).ToDictionary(g => g.Key,
             g => g.GroupBy(r => r["weapon"]).ToDictionary(w => w.Key, w => Mean(w, "damage")));
         float baseline = byStep.Keys.Min();
         var others = byStep.Keys.Where(s => s > baseline).OrderBy(s => s).ToList();
@@ -69,7 +72,7 @@ public partial class BalanceLab
         foreach (string weapon in byStep[baseline].Keys)
         {
             double reference = byStep[baseline][weapon];
-            var seeds = rows.Where(r => r["weapon"] == weapon && Parse(r["step"]) == baseline).Select(r => (double)Parse(r["damage"])).ToList();
+            var seeds = rows.Where(r => r["weapon"] == weapon && StepOf(r) == baseline).Select(r => (double)Parse(r["damage"])).ToList();
             text.Append($"| {weapon} | {reference:F0} | {(seeds.Max() - seeds.Min()) / reference:P1} |");
             foreach (float s in others)
                 text.Append(byStep[s].TryGetValue(weapon, out double v) ? $" {v:F0} ({(v - reference) / reference:+0.0%;-0.0%}) |" : " - |");
