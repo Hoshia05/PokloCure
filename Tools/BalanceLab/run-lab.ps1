@@ -69,7 +69,7 @@ if (Test-Path $stopFile) { throw "Not starting: $stopFile exists. Delete it to c
 
 $started = @()
 for ($i = 0; $i -lt $Processes; $i++) {
-    $count = (Get-UnityProcesses).Count
+    $count = @(Get-UnityProcesses).Count
     $free = Get-FreeGB
     if (-not (Test-RoomToStart -UnityCount $count -FreeGB $free)) {
         Write-Host "$count Unity processes, $([math]::Round($free,1)) GB free: starting $i of $Processes."
@@ -106,11 +106,11 @@ function Stop-Lab($Process, [string]$Why) {
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $mostSeen = 0
 while ($running = @($started | Where-Object { -not $_.HasExited })) {
-    $unity = Get-UnityProcesses
-    $mostSeen = [math]::Max($mostSeen, $unity.Count)
+    $procs = @(Get-UnityProcesses)
+    $mostSeen = [math]::Max($mostSeen, $procs.Count)
     $state = @{ Now = Get-Date; KillAt = $KillAt; Obs = Test-Obs
-        Editor = Test-EditorAmong $unity -OwnIds @($started | ForEach-Object { $_.Id })
-        UnityCount = $unity.Count; FreeGB = Get-FreeGB }
+        Editor = Test-EditorAmong $procs -OwnIds @($started | ForEach-Object { $_.Id })
+        UnityCount = $procs.Count; FreeGB = Get-FreeGB }
     $action = Get-RunAction @state
     if ($action -ne 'none') {
         $why = "$action (OBS $($state.Obs), Editor $($state.Editor), Unity processes $($state.UnityCount), free $([math]::Round($state.FreeGB,1)) GB)"
