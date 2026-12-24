@@ -311,7 +311,7 @@ public partial class BalanceLab
     static void PilotTable(StringBuilder text, List<Dictionary<string, string>> rows)
     {
         if (rows.Count == 0) return;
-        text.Append("\n## Full runs\n\n| character | bot | seed | ending | game time | last hit by | certain? | level | kills | stuck | errors | wall s |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+        text.Append("\n## Runs\n\n| character | bot | seed | ending | game time | last hit by | certain? | level | kills | stuck | errors | wall s |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n");
         foreach (var r in rows)
             text.Append($"| {r["character"]} | {r["bot"]} | {r["seed"]} | {r["ending"]} | {Parse(r["end_time"]):F0} | {r["last_hit_by"]} | {r["last_hit_certain"]} | {r["level"]} | {r["kills"]} | {r["stuck_reason"]} | {r["errors"]} | {Parse(r["wall_seconds"]):F0} |\n");
         double total = rows.Sum(r => (double)Parse(r["wall_seconds"]));

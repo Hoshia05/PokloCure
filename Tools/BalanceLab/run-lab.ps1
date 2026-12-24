@@ -93,7 +93,7 @@ $clock = [Diagnostics.Stopwatch]::StartNew()
 $mostSeen = 0
 $lowestFree = $free
 $mostTreeGB = 0
-$priorities = @{}   # "name priority" as found, before anything was corrected
+$priorities = @{}   # "name priority" after the check; a helper born higher shows as "found Normal, now BelowNormal"
 while ($running = @($started | Where-Object { -not $_.HasExited })) {
     $procs = @(Get-UnityProcesses)
     $mostSeen = [math]::Max($mostSeen, $procs.Count)
@@ -103,9 +103,16 @@ while ($running = @($started | Where-Object { -not $_.HasExited })) {
         if (-not $member) { continue }
         $treeBytes += $member.WorkingSet64
         try {
-            $priorities["$($member.ProcessName) $($member.PriorityClass)"] = $true
-            if ($member.PriorityClass -notin 'BelowNormal', 'Idle') { $member.PriorityClass = 'BelowNormal' }
-        } catch {}   # the helper ended between the two calls
+            $found = "$($member.PriorityClass)"
+            if ($found -notin 'BelowNormal', 'Idle') {
+                $member.PriorityClass = 'BelowNormal'
+                $member.Refresh()
+                $found = "found $found, now $($member.PriorityClass)"
+            } else { $found = "$($member.PriorityClass)" }
+            $priorities["$($member.ProcessName) $found"] = $true
+        } catch {
+            if (-not $member.HasExited) { $priorities["$($member.ProcessName) priority could not be read or set"] = $true }
+        }
     }
     $mostTreeGB = [math]::Max($mostTreeGB, $treeBytes / 1GB)
     $state = @{ Now = Get-Date; KillAt = $KillAt; Obs = Test-Obs
