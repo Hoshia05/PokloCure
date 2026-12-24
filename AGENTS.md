@@ -11,6 +11,13 @@ Unity `6000.5.2f1`, no separate build step: a test run compiles the project firs
 - `| Out-Null` makes PowerShell wait for Unity to exit. Read the result from the `<test-run ...>` line in the XML and compile errors (`error CS`) from the log. `Logs/` is git-ignored.
 - The project must not be open in the Editor during a run. The batch commands above are headless; ask Stan before launching the interactive Editor or any other GUI app.
 
+## Balance lab
+Bots play headless and write balance numbers. Code: `Assets/Tests/PlayMode/BalanceLab/`, category `Lab`.
+- The lab run shows as skipped in normal test runs; it only starts when `-labResults` is passed. Its small logic tests run with the other tests.
+- Start it with `Tools\BalanceLab\run-lab.ps1 -Plan <inventory|speed|step|known|pilot|bench|full|report> -Results <folder> -Checkouts <project folders>`. Every parallel process needs its own project folder (a git worktree with `Library` copied).
+- A file named `STOP` in the results folder stops the run between runs; starting again skips finished runs.
+- Numbers come from a development-only event in `EnemyScript.TakeDamage`. The lab changes item values only in memory, never in assets.
+
 ## Obsidian vault
 Stan keeps project context in an Obsidian vault.
 - Rules for all agents: C:\Users\arkht\Documents\Kidian\AGENTS.md

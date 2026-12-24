@@ -69,6 +69,11 @@ public class EnemyScript : MonoBehaviour
 
     protected Animator _enemyAnim; //Not now...
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    // Balance lab only: weapon name, HP actually removed (never more than was left), whether it killed.
+    public static event Action<string, float, bool> DevDamageDealt;
+#endif
+
     List<String> DamageList;
 
     [Header("사운드관련")]
@@ -291,6 +296,9 @@ public class EnemyScript : MonoBehaviour
 
             float damage = DamageVariance(rawDamage);
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            float hpBefore = _currentHP;
+#endif
             _currentHP -= damage;
 
             //적 피격 모션 : 간단하게 한 0.3초 동안 빨갛게 되기
@@ -304,6 +312,10 @@ public class EnemyScript : MonoBehaviour
             StageManager.Instance.GetDamageUIFromPool(transform.position, damage, isCritical);
 
             CheckDeath();
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            DevDamageDealt?.Invoke(damageItem, Mathf.Clamp(hpBefore, 0f, damage), _isDying);
+#endif
 
             if(hitCooldown > 0)
                 StartCoroutine(DamageCoroutine(damageItem, hitCooldown));
