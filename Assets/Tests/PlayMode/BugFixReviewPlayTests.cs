@@ -161,4 +161,109 @@ public class BugFixReviewPlayTests : GameDriver
             Object.Destroy(boss.gameObject);
         }
     }
+
+    [UnityTest]
+    public IEnumerator BossSpawns_ManySamples_AlwaysStartOutsideCamera()
+    {
+        yield return StartRun();
+        TakeOverInput();
+        Set(Player, "DevInvulnerable", true);
+
+        const float camHalfH = 12f;
+        const float camHalfW = camHalfH * (16f / 9f);
+        const float bossHalfExtent = 4.24f;
+
+        var waves = (System.Collections.IList)Get(Stage, "_bossWaves");
+        object boss5Wave = waves[waves.Count - 1];
+        Vector2 playerPos = Player.transform.position;
+
+        int offscreenFailures = 0;
+        Vector2 firstBadOffset = default;
+        const int samples = 500;
+
+        for (int i = 0; i < samples; i++)
+        {
+            bool spawned = (bool)Call(Stage, "TrySpawnBoss", boss5Wave);
+            Assert.IsTrue(spawned, $"TrySpawnBoss failed on sample {i}");
+
+            var bosses = Bosses();
+            Assert.IsNotEmpty(bosses);
+            Component boss = bosses[bosses.Count - 1];
+            Vector2 pos = boss.transform.position;
+
+            float dx = Mathf.Abs(pos.x - playerPos.x);
+            float dy = Mathf.Abs(pos.y - playerPos.y);
+            bool outsideX = (dx - bossHalfExtent) > camHalfW;
+            bool outsideY = (dy - bossHalfExtent) > camHalfH;
+            if (!outsideX && !outsideY)
+            {
+                if (offscreenFailures == 0)
+                    firstBadOffset = new Vector2(dx, dy);
+                offscreenFailures++;
+            }
+
+            Object.Destroy(boss.gameObject);
+        }
+
+        Assert.AreEqual(0, offscreenFailures,
+            $"Boss5 spawned partially on-camera in {offscreenFailures}/{samples} samples (first bad offset {firstBadOffset.x:F2}, {firstBadOffset.y:F2} vs camera {camHalfW:F2}, {camHalfH:F2})");
+    }
+
+    [UnityTest]
+    public IEnumerator BossSpawns_PlayerInMapCorner_StaysInBoundsAndOutsideCamera()
+    {
+        yield return StartRun();
+        TakeOverInput();
+        Set(Player, "DevInvulnerable", true);
+
+        const float camHalfH = 12f;
+        const float camHalfW = camHalfH * (16f / 9f);
+        const float bossHalfExtent = 4.24f;
+
+        Component spawnManager = Stage.GetComponent(T("EnemySpawnManager"));
+        Vector2 mapMax = Get<Vector2>(spawnManager, "_max");
+        Vector2 cornerPos = mapMax - new Vector2(2f, 2f);
+        Player.transform.position = cornerPos;
+        yield return null;
+
+        var waves = (System.Collections.IList)Get(Stage, "_bossWaves");
+        object boss5Wave = waves[waves.Count - 1];
+
+        int offscreenFailures = 0;
+        Vector2 firstBadOffset = default;
+        const int spawns = 40;
+
+        for (int i = 0; i < spawns; i++)
+        {
+            bool spawned = false;
+            for (int frame = 0; frame < 30 && !spawned; frame++)
+                spawned = (bool)Call(Stage, "TrySpawnBoss", boss5Wave);
+
+            Assert.IsTrue(spawned, $"TrySpawnBoss never spawned in map corner on iteration {i}");
+
+            var bosses = Bosses();
+            Assert.IsNotEmpty(bosses);
+            Component boss = bosses[bosses.Count - 1];
+            Vector2 pos = boss.transform.position;
+
+            bool inBounds = (bool)Call(spawnManager, "CheckIfIsInBounds", pos);
+            Assert.IsTrue(inBounds, $"Boss5 spawned out of bounds at {pos} (map max {mapMax})");
+
+            float dx = Mathf.Abs(pos.x - cornerPos.x);
+            float dy = Mathf.Abs(pos.y - cornerPos.y);
+            bool outsideX = (dx - bossHalfExtent) > camHalfW;
+            bool outsideY = (dy - bossHalfExtent) > camHalfH;
+            if (!outsideX && !outsideY)
+            {
+                if (offscreenFailures == 0)
+                    firstBadOffset = new Vector2(dx, dy);
+                offscreenFailures++;
+            }
+
+            Object.Destroy(boss.gameObject);
+        }
+
+        Assert.AreEqual(0, offscreenFailures,
+            $"Boss5 in map corner spawned partially on-camera in {offscreenFailures}/{spawns} spawns (first bad offset {firstBadOffset.x:F2}, {firstBadOffset.y:F2} vs camera {camHalfW:F2}, {camHalfH:F2})");
+    }
 }

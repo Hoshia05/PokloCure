@@ -306,18 +306,63 @@ public class StageManager : MonoBehaviour
 
     public const float BossSpawnOuterRadius = 30f;
     public const float BossSpawnInnerRadius = 26f;
+    private const float BossSpawnMinAspect = 16f / 9f;
+    private const float BossSpawnClearanceMargin = 0.05f;
+    private const float BossOpaqueHalfExtentPerScale = 1.1f;
+    private const int BossSpawnFallbackAfterFails = 10;
+    private int _bossSpawnFailCount;
 
     private bool TrySpawnBoss(BossWave wave)
     {
         if (_currentPlayer == null || GameManager.Instance.BossPrefab == null ||
-            !_spawnManager.TryGetPositionInPlayerRing(BossSpawnOuterRadius, BossSpawnInnerRadius, out Vector2 position))
+            !TryGetBossSpawnPosition(wave.Boss, out Vector2 position))
+        {
+            _bossSpawnFailCount++;
             return false;
+        }
+        _bossSpawnFailCount = 0;
         GameObject boss = Instantiate(GameManager.Instance.BossPrefab, position, Quaternion.identity);
         BossScript script = boss.GetComponent<BossScript>();
         script.InitializeWithSO(wave.Boss);
         script.SetBuffMultiplier(wave.Multiplier);
         _currentEnemyCount++;
         return true;
+    }
+
+    private bool TryGetBossSpawnPosition(EnemyBase bossData, out Vector2 pos)
+    {
+        float halfH = _virtualCamera != null ? _virtualCamera.m_Lens.OrthographicSize
+            : (Camera.main != null ? Camera.main.orthographicSize : 12f);
+        float halfW = halfH * (Camera.main != null ? Mathf.Max(Camera.main.aspect, BossSpawnMinAspect) : BossSpawnMinAspect);
+        float scale = bossData != null ? Mathf.Abs(bossData.SizeScale) : 1f;
+        Vector2 bossHalf = Vector2.one * (BossOpaqueHalfExtentPerScale * scale);
+        if (bossData != null && bossData.EnemySprite != null)
+        {
+            Bounds b = bossData.EnemySprite.bounds;
+            bossHalf = new Vector2(
+                Mathf.Min(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x)), BossOpaqueHalfExtentPerScale),
+                Mathf.Min(Mathf.Max(Mathf.Abs(b.min.y), Mathf.Abs(b.max.y)), BossOpaqueHalfExtentPerScale)) * scale;
+        }
+        float clearX = halfW + bossHalf.x + BossSpawnClearanceMargin;
+        float clearY = halfH + bossHalf.y + BossSpawnClearanceMargin;
+        Vector2 playerPos = _currentPlayer.transform.position;
+        float sweepStart = Random.Range(0f, Mathf.PI * 2f);
+        // 20 random angles, then a 16-angle sweep for map corners.
+        for (int i = 0; i < 36; i++)
+        {
+            float rad = i < 20 ? Random.Range(0f, Mathf.PI * 2f) : sweepStart + (i - 20) * (Mathf.PI * 2f / 16f);
+            float baseDist = i < 20 ? Random.Range(BossSpawnInnerRadius, BossSpawnOuterRadius) : BossSpawnInnerRadius;
+            float cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
+            float tx = Mathf.Abs(cos) > 1e-4f ? clearX / Mathf.Abs(cos) : float.PositiveInfinity;
+            float ty = Mathf.Abs(sin) > 1e-4f ? clearY / Mathf.Abs(sin) : float.PositiveInfinity;
+            pos = playerPos + new Vector2(cos, sin) * Mathf.Max(baseDist, Mathf.Min(tx, ty));
+            if (_spawnManager.CheckIfIsInBounds(pos))
+                return true;
+        }
+        if (_bossSpawnFailCount >= BossSpawnFallbackAfterFails)
+            return _spawnManager.TryGetPositionInPlayerRing(BossSpawnOuterRadius, BossSpawnInnerRadius, out pos);
+        pos = default;
+        return false;
     }
 
     private void EnemyObjectPoolCreate()
