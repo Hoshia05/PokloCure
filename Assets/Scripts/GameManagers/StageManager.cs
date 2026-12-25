@@ -346,6 +346,7 @@ public class StageManager : MonoBehaviour
         float clearX = halfW + bossHalf.x + BossSpawnClearanceMargin;
         float clearY = halfH + bossHalf.y + BossSpawnClearanceMargin;
         Vector2 playerPos = _currentPlayer.transform.position;
+        Vector2 camPos = Camera.main != null ? (Vector2)Camera.main.transform.position : playerPos;
         float sweepStart = Random.Range(0f, Mathf.PI * 2f);
         // 20 random angles, then a 16-angle sweep for map corners.
         for (int i = 0; i < 36; i++)
@@ -353,16 +354,27 @@ public class StageManager : MonoBehaviour
             float rad = i < 20 ? Random.Range(0f, Mathf.PI * 2f) : sweepStart + (i - 20) * (Mathf.PI * 2f / 16f);
             float baseDist = i < 20 ? Random.Range(BossSpawnInnerRadius, BossSpawnOuterRadius) : BossSpawnInnerRadius;
             float cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
-            float tx = Mathf.Abs(cos) > 1e-4f ? clearX / Mathf.Abs(cos) : float.PositiveInfinity;
-            float ty = Mathf.Abs(sin) > 1e-4f ? clearY / Mathf.Abs(sin) : float.PositiveInfinity;
-            pos = playerPos + new Vector2(cos, sin) * Mathf.Max(baseDist, Mathf.Min(tx, ty));
+            float dist = Mathf.Max(baseDist,
+                Mathf.Max(RectExitDist(playerPos, playerPos, cos, sin, clearX, clearY),
+                          RectExitDist(playerPos, camPos, cos, sin, clearX, clearY)));
+            pos = playerPos + new Vector2(cos, sin) * dist;
             if (_spawnManager.CheckIfIsInBounds(pos))
                 return true;
         }
+        // Fallback runs only after repeated failed frames with no in-bounds off-screen point, so a boss never stalls forever.
         if (_bossSpawnFailCount >= BossSpawnFallbackAfterFails)
             return _spawnManager.TryGetPositionInPlayerRing(BossSpawnOuterRadius, BossSpawnInnerRadius, out pos);
         pos = default;
         return false;
+    }
+
+    private static float RectExitDist(Vector2 origin, Vector2 center, float cos, float sin, float clearX, float clearY)
+    {
+        float tx = cos > 1e-4f ? (center.x + clearX - origin.x) / cos
+            : (cos < -1e-4f ? (center.x - clearX - origin.x) / cos : float.PositiveInfinity);
+        float ty = sin > 1e-4f ? (center.y + clearY - origin.y) / sin
+            : (sin < -1e-4f ? (center.y - clearY - origin.y) / sin : float.PositiveInfinity);
+        return Mathf.Min(tx, ty);
     }
 
     private void EnemyObjectPoolCreate()
