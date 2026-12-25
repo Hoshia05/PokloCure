@@ -107,4 +107,55 @@ public class ContentWiringTests
             Assert.AreEqual(so.FindProperty("ItemMaxLevel").intValue, so.FindProperty("ItemDescription").arraySize, name + ": description count != max level");
         }
     }
+
+    [Test]
+    public void WeaponProjectilePrefabs_HaveNoUnassignedSerializedReferences()
+    {
+        var missing = new System.Collections.Generic.List<string>();
+        var checkedPrefabs = new System.Collections.Generic.HashSet<string>();
+
+        foreach (string guid in AssetDatabase.FindAssets("t:ItemSO"))
+        {
+            string soPath = AssetDatabase.GUIDToAssetPath(guid);
+            var soAsset = AssetDatabase.LoadAssetAtPath<ScriptableObject>(soPath);
+            if (soAsset == null) continue;
+
+            var so = new SerializedObject(soAsset);
+            var itemType = so.FindProperty("ItemType");
+            if (itemType == null || itemType.intValue != 1) continue; // ItemType.WEAPON == 1
+
+            var prefabProp = so.FindProperty("ProjectileItemPrefab");
+            if (prefabProp == null || prefabProp.objectReferenceValue is not GameObject prefab) continue;
+
+            string prefabPath = AssetDatabase.GetAssetPath(prefab);
+            if (!checkedPrefabs.Add(prefabPath)) continue;
+
+            foreach (var mb in prefab.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (mb == null)
+                {
+                    missing.Add($"{prefabPath}: missing script component");
+                    continue;
+                }
+
+                var serialized = new SerializedObject(mb);
+                var prop = serialized.GetIterator();
+                bool enterChildren = true;
+                while (prop.NextVisible(enterChildren))
+                {
+                    enterChildren = true;
+                    if (prop.name == "m_Script") continue;
+                    // Parameterless UnityEvent persistent calls always serialize a null m_ObjectArgument.
+                    if (prop.propertyPath.EndsWith(".m_Arguments.m_ObjectArgument")) continue;
+                    if (prop.propertyType == SerializedPropertyType.ObjectReference && prop.objectReferenceValue == null)
+                    {
+                        missing.Add($"{prefabPath} -> {mb.gameObject.name}.{mb.GetType().Name}.{prop.propertyPath}");
+                    }
+                }
+            }
+        }
+
+        Assert.Greater(checkedPrefabs.Count, 0, "Expected to inspect at least one weapon projectile prefab");
+        Assert.IsEmpty(missing, "Unassigned serialized object references found:\n" + string.Join("\n", missing));
+    }
 }

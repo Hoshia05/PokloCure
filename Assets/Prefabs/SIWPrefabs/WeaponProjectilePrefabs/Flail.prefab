@@ -46,7 +46,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5e6935aa6ceb07d43951a48fd1d43360, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _flailAnimation: {fileID: 0}
+  _flailAnimation: {fileID: 111391095415383066}
   OnAnimationEnd:
     m_PersistentCalls:
       m_Calls: []
