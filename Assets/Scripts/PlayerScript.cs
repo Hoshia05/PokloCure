@@ -332,14 +332,14 @@ public class PlayerScript : MonoBehaviour
 
     void StaminaReplenish()
     {
-        if(!PlayerControl.Instance.IsDashing && _currentStamina < _currentMaxStamina && !_redlineCharging)
+        if (_currentStamina <= 0 && !_redlineCharging)
+        {
+            StartCoroutine(StaminaReplenishCoroutine());
+        }
+        else if (!PlayerControl.Instance.IsDashing && _currentStamina < _currentMaxStamina && !_redlineCharging)
         {
             _currentStamina += Time.deltaTime * _staminaReplenishRate;
             UIStaminaBar.Instance.UpdateStamina(_currentStamina);
-        }
-        else if(_currentStamina <= 0 && !_redlineCharging)
-        {
-            StartCoroutine(StaminaReplenishCoroutine());
         }
     }
 

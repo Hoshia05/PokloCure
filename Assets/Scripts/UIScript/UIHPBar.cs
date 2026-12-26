@@ -25,6 +25,12 @@ public class UIHPBar : MonoBehaviour
         _hpSlider.minValue = 0;
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     public void InitializeHPBar(float initialHP)
     {
         _hpSlider.maxValue = initialHP;

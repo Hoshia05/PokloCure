@@ -8,13 +8,22 @@ public class PimanController : ItemController
     private float _perPointGain = 6f;
 
     private float _previousMaxHP = 0;
+    private PlayerScript _subscribedPlayer;
 
     private void Start()
     {
-        PlayerScript.Instance.onMaxHPChange.AddListener(ApplyAttackBuff);
+        _subscribedPlayer = PlayerScript.Instance;
+        if (_subscribedPlayer != null)
+            _subscribedPlayer.onMaxHPChange.AddListener(ApplyAttackBuff);
 
         ApplyHPBuff();
 
+    }
+
+    private void OnDestroy()
+    {
+        if (_subscribedPlayer != null)
+            _subscribedPlayer.onMaxHPChange.RemoveListener(ApplyAttackBuff);
     }
 
     protected override void Update()

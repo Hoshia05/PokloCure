@@ -25,6 +25,12 @@ public class UIShieldBar : MonoBehaviour
         gameObject.SetActive(false);
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     // Update is called once per frame
     public void UpdateShield(float HPValue)
     {

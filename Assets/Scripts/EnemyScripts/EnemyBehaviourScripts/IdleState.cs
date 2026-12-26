@@ -28,13 +28,13 @@ public class ChaseState: IEnemyState
         Vector2 playerPos = _enemyScript.PlayerPosition;
         float attackRange = _enemyScript.RangedAttackDistance;
 
-        if (attackRange > 0f && (playerPos - enemyPos).sqrMagnitude < attackRange * attackRange)
-        {
-            _enemyFSM.TransitionToState(_enemyFSM.AttackState);
-        }
-        else if (_enemyScript.IsStunned)
+        if (_enemyScript.IsStunned)
         {
             _enemyFSM.transform.position = _enemyScript.FreezePosition;
+        }
+        else if (attackRange > 0f && (playerPos - enemyPos).sqrMagnitude < attackRange * attackRange)
+        {
+            _enemyFSM.TransitionToState(_enemyFSM.AttackState);
         }
         else if (!_enemyScript.IsPatternSpawn)
         {

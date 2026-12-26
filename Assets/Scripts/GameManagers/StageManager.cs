@@ -207,7 +207,31 @@ public class StageManager : MonoBehaviour
     private void OnDestroy()
     {
         if (Instance == this)
+        {
             Instance = null;
+            Time.timeScale = 1f;
+            Cursor.visible = true;
+        }
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus && !Application.isBatchMode)
+            AutoPauseIfActiveGameplay();
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus && !Application.isBatchMode)
+            AutoPauseIfActiveGameplay();
+    }
+
+    private void AutoPauseIfActiveGameplay()
+    {
+        if (_pauseEvent || _gamePaused || _isGameOver || _currentPlayer == null || _currentPlayer.IsDead || IsAnyOtherModalOpen)
+            return;
+
+        PauseMenu();
     }
 
     private void Start()
@@ -1103,7 +1127,8 @@ public class StageManager : MonoBehaviour
         {
             PauseEnd();
 
-            SoundFXManager.Instance.PlaySoundFXClip(_pauseMenuSound, transform, 1f);
+            if (SoundFXManager.Instance != null)
+                SoundFXManager.Instance.PlaySoundFXClip(_pauseMenuSound, transform, 1f);
 
             CloseCharacterInfoUI();
             _pauseScreen.SetActive(false);
@@ -1113,7 +1138,8 @@ public class StageManager : MonoBehaviour
         {
             PauseStart();
 
-            SoundFXManager.Instance.PlaySoundFXClip(_pauseMenuSound, transform, 1f);
+            if (SoundFXManager.Instance != null)
+                SoundFXManager.Instance.PlaySoundFXClip(_pauseMenuSound, transform, 1f);
 
             OpenCharacterInfoUI();
             _pauseScreen.SetActive(true);

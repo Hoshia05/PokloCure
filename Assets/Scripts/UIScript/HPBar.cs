@@ -9,6 +9,7 @@ public class HPBar : MonoBehaviour
     public static HPBar Instance;
 
     private Slider _hpSlider;
+    private PlayerScript _subscribedPlayer;
 
     // Start is called before the first frame update
     void Awake()
@@ -19,7 +20,18 @@ public class HPBar : MonoBehaviour
 
         _hpSlider.minValue = 0;
 
-        PlayerScript.Instance.onMaxHPChange.AddListener(UpdateMaxHP);
+        _subscribedPlayer = PlayerScript.Instance;
+        if (_subscribedPlayer != null)
+            _subscribedPlayer.onMaxHPChange.AddListener(UpdateMaxHP);
+    }
+
+    private void OnDestroy()
+    {
+        if (_subscribedPlayer != null)
+            _subscribedPlayer.onMaxHPChange.RemoveListener(UpdateMaxHP);
+
+        if (Instance == this)
+            Instance = null;
     }
 
     public void InitializeHPBar(float initialHP)

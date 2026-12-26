@@ -129,7 +129,8 @@ public class ItemBehaviour : MonoBehaviour
 
     public void DestroyProjectileImmediately()
     {
-        _controller.CurrentProjectiles.Remove(this);
+        if (_controller != null)
+            _controller.CurrentProjectiles.Remove(this);
         EndProcess();
     }
 
@@ -137,7 +138,8 @@ public class ItemBehaviour : MonoBehaviour
     {
         yield return new WaitForSeconds(time);
 
-        _controller.CurrentProjectiles.Remove(this);
+        if (_controller != null)
+            _controller.CurrentProjectiles.Remove(this);
         EndProcess();
     }
 

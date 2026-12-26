@@ -21,6 +21,12 @@ public class CharacterInfoUIScript : MonoBehaviour
         Instance = this;
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     public void SetCharacterPortrait(Sprite charactersprite)
     {
         _characterImage.sprite = charactersprite;

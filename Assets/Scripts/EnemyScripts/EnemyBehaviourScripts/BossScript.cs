@@ -10,6 +10,7 @@ public class BossScript : EnemyScript
         if (_currentHP <= 0 && !_isDying)
         {
             _isDying = true;
+            StopActiveCombatCoroutines();
             StartCoroutine(KillBoss());
         }
     }

@@ -51,14 +51,27 @@ public class SimplePool
     // 최대 개수에 도달해서 더 줄 수 없으면 null.
     public GameObject Get()
     {
-        PooledObject pooled;
+        PooledObject pooled = null;
 
-        if (_free.Count > 0)
-            pooled = _free.Pop();
-        else if (_totalCreated < _maxTotal)
-            pooled = Create();
-        else
-            return null;
+        while (_free.Count > 0)
+        {
+            PooledObject candidate = _free.Pop();
+            if (candidate != null)
+            {
+                pooled = candidate;
+                break;
+            }
+            if (_totalCreated > 0)
+                _totalCreated--;
+        }
+
+        if (pooled == null)
+        {
+            if (_totalCreated < _maxTotal)
+                pooled = Create();
+            else
+                return null;
+        }
 
         pooled.InPool = false;
         return pooled.gameObject;

@@ -15,6 +15,12 @@ public class BuffUIScript : MonoBehaviour
         Instance = this;
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     public void UpdateBuff(ItemSO buffItem, int StackValue = 1)
     {
         string buffName = buffItem.ItemName;

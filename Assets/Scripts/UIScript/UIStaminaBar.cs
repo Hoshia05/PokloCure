@@ -21,6 +21,12 @@ public class UIStaminaBar : MonoBehaviour
         _staminaSlider.minValue = 0;
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     public void InitializeStaminaBar(float initialStamina)
     {
         _staminaSlider.maxValue = initialStamina;

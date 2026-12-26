@@ -23,6 +23,12 @@ public class ExperienceBar : MonoBehaviour
 
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     private void SetLvlText()
     {
         _lvlText.text = $"Lvl: {_currentlvl}";

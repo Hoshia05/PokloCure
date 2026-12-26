@@ -34,6 +34,12 @@ public class ItemSlotScript : MonoBehaviour
         Instance = this;
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     public void SlotUpdate(PlayerScript currentPlayer)
     {
         for (int i = Weapons.Count; i < currentPlayer.WeaponSlotCount; i++)

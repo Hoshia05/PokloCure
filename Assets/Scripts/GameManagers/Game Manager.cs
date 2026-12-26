@@ -72,6 +72,12 @@ public class GameManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     public List<ItemSO> GetFullList()
     {
         List<ItemSO> list = _isDebug ? DebugItemList : ItemList;

@@ -31,14 +31,20 @@ public class SoundMixerManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
     }
 
+    private void OnDestroy()
+    {
+        if (Instance == this)
+            Instance = null;
+    }
+
     private void Start()
     {
         if (PlayerPrefs.HasKey(MasterVolKey))
-            SetMasterVolume(PlayerPrefs.GetFloat(MasterVolKey, 1f));
+            ApplyMasterVolume(PlayerPrefs.GetFloat(MasterVolKey, 1f), save: false);
         if (PlayerPrefs.HasKey(SfxVolKey))
-            SetSoundFXVolume(PlayerPrefs.GetFloat(SfxVolKey, 1f));
+            ApplySoundFXVolume(PlayerPrefs.GetFloat(SfxVolKey, 1f), save: false);
         if (PlayerPrefs.HasKey(MusicVolKey))
-            SetMusicVolume(PlayerPrefs.GetFloat(MusicVolKey, 1f));
+            ApplyMusicVolume(PlayerPrefs.GetFloat(MusicVolKey, 1f), save: false);
     }
 
     public float GetMasterVolume()
@@ -53,8 +59,15 @@ public class SoundMixerManager : MonoBehaviour
 
     public void SetMasterVolume(float level)
     {
+        ApplyMasterVolume(level, save: true);
+    }
+
+    private void ApplyMasterVolume(float level, bool save)
+    {
         _audioMixer.SetFloat(MasterVolKey, Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
         PlayerPrefs.SetFloat(MasterVolKey, level);
+        if (save)
+            PlayerPrefs.Save();
     }
 
     public float GetSoundFXVolume()
@@ -69,8 +82,15 @@ public class SoundMixerManager : MonoBehaviour
 
     public void SetSoundFXVolume(float level)
     {
+        ApplySoundFXVolume(level, save: true);
+    }
+
+    private void ApplySoundFXVolume(float level, bool save)
+    {
         _audioMixer.SetFloat(SfxVolKey, Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
         PlayerPrefs.SetFloat(SfxVolKey, level);
+        if (save)
+            PlayerPrefs.Save();
     }
 
 
@@ -86,7 +106,14 @@ public class SoundMixerManager : MonoBehaviour
 
     public void SetMusicVolume(float level)
     {
+        ApplyMusicVolume(level, save: true);
+    }
+
+    private void ApplyMusicVolume(float level, bool save)
+    {
         _audioMixer.SetFloat(MusicVolKey, Mathf.Log10(Mathf.Max(level, 0.0001f)) * 20f);
         PlayerPrefs.SetFloat(MusicVolKey, level);
+        if (save)
+            PlayerPrefs.Save();
     }
 }

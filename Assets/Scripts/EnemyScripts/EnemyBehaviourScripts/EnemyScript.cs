@@ -46,6 +46,11 @@ public class EnemyScript : MonoBehaviour
     public bool IsPatternSpawn;
     public bool IsStunned;
 
+    protected Coroutine _launchCoroutine;
+    protected Coroutine _stunCoroutine;
+    protected Coroutine _hitAnimationCoroutine;
+    private float _stunEndTime;
+
     //공격패턴 관련
     private GameObject RangedAttackProjectilePrefab;
     private float _projectileNum;
@@ -176,6 +181,10 @@ public class EnemyScript : MonoBehaviour
     public void ResetForSpawn()
     {
         StopAllCoroutines();
+        _launchCoroutine = null;
+        _stunCoroutine = null;
+        _hitAnimationCoroutine = null;
+        _stunEndTime = 0f;
         _isDying = false;
         IsStunned = false;
         IsPatternSpawn = false;
@@ -294,7 +303,9 @@ public class EnemyScript : MonoBehaviour
             _currentHP -= damage;
 
             //적 피격 모션 : 간단하게 한 0.3초 동안 빨갛게 되기
-            StartCoroutine(HitAnimation());
+            if (_hitAnimationCoroutine != null)
+                StopCoroutine(_hitAnimationCoroutine);
+            _hitAnimationCoroutine = StartCoroutine(HitAnimation());
 
             if(knockBack != 0)
                 KnockbackEnemy(_playerPosition, knockBack);
@@ -322,9 +333,30 @@ public class EnemyScript : MonoBehaviour
         DamageList.Remove(damageItem);
     }
 
+    protected void StopActiveCombatCoroutines()
+    {
+        if (_hitAnimationCoroutine != null)
+        {
+            StopCoroutine(_hitAnimationCoroutine);
+            _hitAnimationCoroutine = null;
+        }
+        if (_launchCoroutine != null)
+        {
+            StopCoroutine(_launchCoroutine);
+            _launchCoroutine = null;
+        }
+        if (_stunCoroutine != null)
+        {
+            StopCoroutine(_stunCoroutine);
+            _stunCoroutine = null;
+        }
+        _stunEndTime = 0f;
+    }
+
     protected IEnumerator HitAnimation()
     {
-        SoundFXManager.Instance.PlaySoundFXClip(_damageSoundClip, transform, 0.3f);
+        if (SoundFXManager.Instance != null)
+            SoundFXManager.Instance.PlaySoundFXClipThrottled(_damageSoundClip, transform, 0.3f);
 
         SpriteRenderer.color = IsStunned ? Color.blue : Color.red;
 
@@ -332,7 +364,9 @@ public class EnemyScript : MonoBehaviour
         StageManager.Instance.GetHitAnimationFromPool(transform.position);
 
         yield return HitFlashWait;
-        SpriteRenderer.color = Color.white;
+        if (!_isDying)
+            SpriteRenderer.color = Color.white;
+        _hitAnimationCoroutine = null;
     }
 
     public virtual void CheckDeath()
@@ -340,6 +374,7 @@ public class EnemyScript : MonoBehaviour
         if (_currentHP <= 0 && !_isDying)
         {
             _isDying = true;
+            StopActiveCombatCoroutines();
             StartCoroutine(KillEnemy());
         }
     }
@@ -440,7 +475,11 @@ public class EnemyScript : MonoBehaviour
 
     public void Launch(Vector2 LaunchVector)
     {
-        StartCoroutine(LaunchCoroutine(LaunchVector));
+        if (_isDying)
+            return;
+        if (_launchCoroutine != null)
+            StopCoroutine(_launchCoroutine);
+        _launchCoroutine = StartCoroutine(LaunchCoroutine(LaunchVector));
     }
 
     protected IEnumerator LaunchCoroutine(Vector2 LaunchVector)
@@ -458,11 +497,22 @@ public class EnemyScript : MonoBehaviour
 
         // Ensure the enemy reaches the exact target position
         transform.position = targetPosition;
+        _launchCoroutine = null;
     }
 
     public void StunEnemy(float stunTime)
     {
-        StartCoroutine(StunCoroutine(stunTime));
+        if (_isDying || stunTime <= 0f)
+            return;
+
+        float newEndTime = Time.time + stunTime;
+        if (IsStunned && newEndTime <= _stunEndTime)
+            return;
+
+        _stunEndTime = newEndTime;
+        if (_stunCoroutine != null)
+            StopCoroutine(_stunCoroutine);
+        _stunCoroutine = StartCoroutine(StunCoroutine(stunTime));
     }
 
     IEnumerator StunCoroutine(float stunTime)
@@ -473,6 +523,7 @@ public class EnemyScript : MonoBehaviour
         yield return new WaitForSeconds(stunTime);
 
         IsStunned = false;
+        _stunCoroutine = null;
     }
 
     // 풀에서 새로 만든 적이 현재 강화 단계를 바로 따라가도록 배율을 지정한다.

@@ -1,11 +1,15 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 public class SoundFXManager : MonoBehaviour
 {
     public static SoundFXManager Instance;
+
+    public const float DefaultHitSFXCooldown = 0.05f;
+    private const int ReservedPrioritySources = 8;
 
     [SerializeField] private AudioSource soundFXObject;
     [SerializeField] private AudioSource _backgroundAudio;
@@ -13,6 +17,8 @@ public class SoundFXManager : MonoBehaviour
     private readonly List<AudioSource> _soundClipPool = new(200);
     private readonly Stack<AudioSource> _freeSources = new(200);
     private readonly HashSet<AudioSource> _inPool = new();
+    private readonly Dictionary<AudioClip, float> _lastClipPlayTime = new();
+    private bool _bgmNeedsGestureResume;
 
     [Header("Global Sounds")]
     [SerializeField] private AudioClip _menuMusic;
@@ -50,6 +56,52 @@ public class SoundFXManager : MonoBehaviour
     {
         SceneManager.activeSceneChanged -= OnSceneChanged;
         SceneManager.sceneUnloaded -= OnSceneUnloaded;
+        if (Instance == this)
+            Instance = null;
+    }
+
+    private void Update()
+    {
+        if (!_bgmNeedsGestureResume || _backgroundAudio == null || _backgroundAudio.clip == null)
+            return;
+
+        if (_backgroundAudio.isPlaying)
+        {
+            _bgmNeedsGestureResume = false;
+            return;
+        }
+
+        if (HasUserGestureThisFrame())
+            TryResumeBackgroundMusic();
+    }
+
+    private static bool HasUserGestureThisFrame()
+    {
+        if (Mouse.current != null && (Mouse.current.leftButton.wasPressedThisFrame
+            || Mouse.current.rightButton.wasPressedThisFrame
+            || Mouse.current.middleButton.wasPressedThisFrame))
+            return true;
+
+        if (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
+            return true;
+
+        if (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame)
+            return true;
+
+        return false;
+    }
+
+    public void TryResumeBackgroundMusic()
+    {
+        if (_backgroundAudio == null || _backgroundAudio.clip == null || _backgroundAudio.isPlaying)
+        {
+            _bgmNeedsGestureResume = false;
+            return;
+        }
+
+        _backgroundAudio.Play();
+        if (_backgroundAudio.isPlaying)
+            _bgmNeedsGestureResume = false;
     }
 
     private void OnSceneChanged(Scene previousScene, Scene newScene)
@@ -59,6 +111,7 @@ public class SoundFXManager : MonoBehaviour
     private void OnSceneUnloaded(Scene scene)
     {
         StopAllCoroutines();
+        _lastClipPlayTime.Clear();
         for (int i = 0; i < _soundClipPool.Count; i++)
         {
             AudioSource src = _soundClipPool[i];
@@ -76,18 +129,24 @@ public class SoundFXManager : MonoBehaviour
 
         if (CurrentSceneName.Equals("GameScene"))
         {
+            if (_gameSceneBackgroundMusics == null || _gameSceneBackgroundMusics.Count == 0)
+                return;
 
-            nextClip = _gameSceneBackgroundMusics[GameManager.Instance.Rand.Next(_gameSceneBackgroundMusics.Count)];
+            int index = GameManager.Instance != null
+                ? GameManager.Instance.Rand.Next(_gameSceneBackgroundMusics.Count)
+                : UnityEngine.Random.Range(0, _gameSceneBackgroundMusics.Count);
+            nextClip = _gameSceneBackgroundMusics[index];
         }
         else
         {
             nextClip = _menuMusic;
         }
 
-        if(_backgroundAudio.clip != nextClip)
+        if (_backgroundAudio != null && nextClip != null && _backgroundAudio.clip != nextClip)
         {
             _backgroundAudio.clip = nextClip;
             _backgroundAudio.Play();
+            _bgmNeedsGestureResume = !_backgroundAudio.isPlaying;
         }
 
     }
@@ -144,6 +203,22 @@ public class SoundFXManager : MonoBehaviour
         ReleaseAudioSource(audiosource);
     }
 
+
+    public void PlaySoundFXClipThrottled(AudioClip clip, Transform spawnTransform, float volume, float minInterval = DefaultHitSFXCooldown)
+    {
+        if (clip == null || spawnTransform == null)
+            return;
+
+        if (_freeSources.Count <= ReservedPrioritySources)
+            return;
+
+        float now = Time.realtimeSinceStartup;
+        if (_lastClipPlayTime.TryGetValue(clip, out float lastTime) && now - lastTime < minInterval)
+            return;
+
+        _lastClipPlayTime[clip] = now;
+        PlaySoundFXClip(clip, spawnTransform, volume);
+    }
 
     // Start is called before the first frame update
     public void PlaySoundFXClip(AudioClip clip, Transform spawnTransform, float volume)
