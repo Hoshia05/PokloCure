@@ -14,12 +14,26 @@ public class FieldBoxScript : FieldItemBase
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision.gameObject.CompareTag("Player"))
-        {
-            StageManager.Instance.FieldBoxEvent();
+        TryCollectBox(collision);
+    }
 
-            Destroy(gameObject);
-        }
+    private void OnTriggerStay2D(Collider2D collision)
+    {
+        TryCollectBox(collision);
+    }
+
+    private void TryCollectBox(Collider2D collision)
+    {
+        if (isPicked || !collision.gameObject.CompareTag("Player"))
+            return;
+
+        if (StageManager.Instance == null || !StageManager.Instance.CanOpenFieldBox)
+            return;
+
+        isPicked = true;
+        StageManager.Instance.FieldBoxEvent();
+
+        Destroy(gameObject);
     }
 
 }

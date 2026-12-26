@@ -598,10 +598,14 @@ public class StageManager : MonoBehaviour
 
             float waitTime = UnityEngine.Random.Range(min, max);
             yield return new WaitForSeconds(waitTime);
+            if (_currentPlayer == null)
+                yield break;
             if (_currentEnemyCount < ENEMYLIMIT)
             {
                 for(int i = 0; i < spawnNum; i++)
                 {
+                    if (_currentPlayer == null)
+                        yield break;
                     BasicCircleSpawn();
                     yield return new WaitForSeconds(1f);
                 }
@@ -621,6 +625,8 @@ public class StageManager : MonoBehaviour
 
             float waitTime = UnityEngine.Random.Range(min, max);
             yield return new WaitForSeconds(waitTime);
+            if (_currentPlayer == null)
+                yield break;
             if (_currentEnemyCount < ENEMYLIMIT)
             {
                 MTESpawn();
@@ -633,6 +639,8 @@ public class StageManager : MonoBehaviour
         List<Vector2> spawnPositionList = new();
 
         PlayerScript playerScript = StageManager.Instance.CurrentPlayer;
+        if (playerScript == null)
+            return;
         Vector2 playerPosition = playerScript.transform.position;
 
         float radius = 30f;
@@ -673,6 +681,9 @@ public class StageManager : MonoBehaviour
 
     private void MTESpawn()
     {
+        if (_currentPlayer == null)
+            return;
+
         float outerRadius = 80f;
         float innerRadius = 60f;
 
@@ -933,13 +944,29 @@ public class StageManager : MonoBehaviour
         }
     }
 
+    private bool _isGameOver;
+
+    public bool CanOpenFieldBox => !_gamePaused
+        && !_pauseEvent
+        && !_isGameOver
+        && _currentPlayer != null
+        && !_currentPlayer.IsDead
+        && !_currentPlayer.IsPaused
+        && !IsLevelUpOpen
+        && (_BoxItemUI == null || !_BoxItemUI.activeSelf);
+
+    private bool IsAnyOtherModalOpen => _isGameOver
+        || (_levelUPUI != null && _levelUPUI.activeSelf)
+        || (_pauseScreen != null && _pauseScreen.activeSelf);
+
     //Pause events
     void PauseStart()
     {
         Time.timeScale = 0;
         Cursor.visible = true;
         _gamePaused = true;
-        _currentPlayer.IsPaused = true;
+        if (_currentPlayer != null)
+            _currentPlayer.IsPaused = true;
 
 
         _darkScreen.SetActive(true);
@@ -950,7 +977,8 @@ public class StageManager : MonoBehaviour
         Time.timeScale = 1;
         Cursor.visible = false;
         _gamePaused = false;
-        _currentPlayer.IsPaused = false;
+        if (_currentPlayer != null)
+            _currentPlayer.IsPaused = false;
 
 
         _darkScreen.SetActive(false);
@@ -1006,6 +1034,9 @@ public class StageManager : MonoBehaviour
 
     public void FieldBoxEvent()
     {
+        if (!CanOpenFieldBox)
+            return;
+
         PauseStart();
 
         _pauseEvent = true;
@@ -1016,15 +1047,18 @@ public class StageManager : MonoBehaviour
 
     public void EndBoxUI()
     {
-        PauseEnd();
+        _BoxItemUI.SetActive(false);
+
+        if (IsAnyOtherModalOpen)
+            return;
 
         _pauseEvent = false;
-        _BoxItemUI.SetActive(false);
-        _darkScreen.SetActive(false);
+        PauseEnd();
     }
 
     public void GameOverEvent()
     {
+        _isGameOver = true;
 
         PlayerControl.Instance.PauseMenu.RemoveListener(PauseMenu);
         PlayerScript.Instance.onTakeDamage.RemoveListener(ComboBreak);

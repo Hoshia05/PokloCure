@@ -321,6 +321,8 @@ public class ItemController : MonoBehaviour, IItemController
 
         CurrentProjectiles.Clear();
 
+        _hasLaunchedSinceReset = true;
+        _currentCooldown = _currentCooldownDuration;
         Launch();
     }
 

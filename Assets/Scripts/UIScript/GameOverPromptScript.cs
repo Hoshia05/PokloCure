@@ -21,8 +21,12 @@ public class GameOverPromptScript : MonoBehaviour
 
     public void QuitGameButton()
     {
+#if UNITY_WEBGL
+        TitleScreenButton();
+#else
         Time.timeScale = 1;
         GameManager.Instance.QuitGame();
+#endif
     }
 
     public void SetScore(int score)

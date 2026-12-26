@@ -18,8 +18,12 @@ public class PauseMenuScript : MonoBehaviour
 
     public void QuitGameButton()
     {
+#if UNITY_WEBGL
+        TitleScreenButton();
+#else
         Time.timeScale = 1;
         GameManager.Instance.QuitGame();
+#endif
     }
 
 }

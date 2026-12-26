@@ -165,10 +165,13 @@ public class ItemBehaviour : MonoBehaviour
         if (_released)
             return;
 
-        if(_cooldownWaitUntilProjectileDeath)
-            ResetCooldown();
+        bool waitUntilDeath = _cooldownWaitUntilProjectileDeath;
+        ItemController controller = _controller;
 
         ReleaseToPool(true);
+
+        if (waitUntilDeath && controller != null && controller.CurrentProjectiles.Count == 0)
+            controller.ResetCooldown();
     }
 
     private void ReleaseToPool(bool removeFromController)

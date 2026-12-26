@@ -47,20 +47,26 @@ public class SakeController : ItemController
     {
         base.Launch();
 
-        _buffStack++;
-        ApplyBuff();
+        if (_buffStack < _maxStack)
+        {
+            _buffStack++;
+            ApplyBuff();
+        }
     }
 
     void ApplyBuff()
     {
-
-        _buff.CritMultiplierBuff = _buffStack * buffValue;
-        _buff.AttackMultiplierBuff = _buffStack * buffValue;
-
-        if (_buffStack >= _maxStack)
+        if (_buffStack > _maxStack)
         {
             _buffStack = _maxStack;
         }
+        else if (_buffStack < 0)
+        {
+            _buffStack = 0;
+        }
+
+        _buff.CritMultiplierBuff = _buffStack * buffValue;
+        _buff.AttackMultiplierBuff = _buffStack * buffValue;
 
         UpdateBuff();
     }
@@ -84,17 +90,15 @@ public class SakeController : ItemController
     private IEnumerator EatBuff()
     {
         _ateFood = true;
-        _buffStack += 5;
+        int prevStack = _buffStack;
+        _buffStack = Mathf.Min(_buffStack + 5, _maxStack);
+        int addedStacks = _buffStack - prevStack;
         ApplyBuff();
 
         yield return new WaitForSeconds(10f);
 
 
-        _buffStack -= 5;
-        if( _buffStack < 0 )
-        {
-            _buffStack = 0;
-        }
+        _buffStack = Mathf.Max(_buffStack - addedStacks, 0);
         ApplyBuff();
         _ateFood = false;
 
@@ -147,7 +151,9 @@ public class SakeController : ItemController
 
     protected override void Level3Effect()
     {
+        buffValue = 0.02f;
         _maxStack = 20;
         _finalLevel = true;
+        ApplyBuff();
     }
 }
