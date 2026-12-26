@@ -47,14 +47,24 @@ public class EnemyProjectileScript : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision.CompareTag("Player"))
-        {
-            PlayerScript playerScript = PlayerScript.Instance != null ? PlayerScript.Instance : collision.GetComponent<PlayerScript>();
-            if (playerScript == null || playerScript.IsPaused || playerScript.IsDead)
-                return;
+        TryHitPlayer(collision);
+    }
 
-            playerScript.TakeHit(_damage);
-            Deactivate();
-        }
+    private void OnTriggerStay2D(Collider2D collision)
+    {
+        TryHitPlayer(collision);
+    }
+
+    private void TryHitPlayer(Collider2D collision)
+    {
+        if (!collision.CompareTag("Player"))
+            return;
+
+        PlayerScript playerScript = PlayerScript.Instance != null ? PlayerScript.Instance : collision.GetComponent<PlayerScript>();
+        if (playerScript == null || playerScript.IsPaused || playerScript.IsDead)
+            return;
+
+        playerScript.TakeHit(_damage);
+        Deactivate();
     }
 }
