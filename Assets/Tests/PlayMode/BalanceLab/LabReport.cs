@@ -43,6 +43,29 @@ public partial class BalanceLab
     static readonly string[] SharedWeapons =
         { "DisgustSO", "TomahawkSO", "TigerFireSO", "PileBunkerSO", "ShotgunSO", "ShotgunHitSO", "TigerPawSO" };
 
+    // Exact expected column headers (names and order) for every CSV file written by the lab.
+    static readonly Dictionary<string, string[]> ExpectedHeaders = new(StringComparer.Ordinal)
+    {
+        ["inventory.csv"] = new[] { "asset", "type", "owner", "max_level", "in_item_list", "offered_to" },
+        ["bench.csv"] = new[]
+        {
+            "plan", "kind", "weapon", "level", "scenario", "variant", "step", "seed", "enemies",
+            "damage", "dps", "kills", "hits", "wasted_hits", "enemies_supplied", "enemy_at_player_share", "wall_seconds", "held"
+        },
+        ["profile.csv"] = new[] { "player_loop_step", "total_ms", "share_of_wall" },
+        ["run.csv"] = new[]
+        {
+            "character", "bot", "seed", "step", "ending", "end_time", "last_hit_by", "last_hit_certain",
+            "level", "level_ups", "boxes", "kills", "net_hp_lost", "stuck_reason", "stuck_time", "errors", "wall_seconds"
+        },
+        ["windows.csv"] = new[] { "character", "bot", "seed", "window_start", "net_hp_lost", "enemies_at_end", "enemies_mean" },
+        ["items.csv"] = new[] { "character", "bot", "seed", "time", "item", "level" },
+        ["damage.csv"] = new[] { "character", "bot", "seed", "source", "damage", "hits", "kills" },
+        ["bosses.csv"] = new[] { "character", "bot", "seed", "boss", "spawned", "killed" },
+        ["arrivals.csv"] = new[] { "character", "bot", "seed", "enemy", "first_seen" },
+        ["errors.csv"] = new[] { "character", "bot", "seed", "time", "error" },
+    };
+
     // Each file of a run, and each row in it, must be what that run was asked to make.
     List<string> RowProblems(Job job, string dir)
     {
@@ -62,6 +85,16 @@ public partial class BalanceLab
             string[] lines = File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
             if (lines.Length == 0) { problems.Add($"{job.Id}: {file} is missing or empty"); continue; }
             var head = Cells(lines[0]);
+            if (head.Count != head.Distinct(StringComparer.Ordinal).Count())
+            {
+                problems.Add($"{job.Id}: {file} has duplicate header columns");
+                continue;
+            }
+            if (ExpectedHeaders.TryGetValue(file, out var expectedHeader) && !head.SequenceEqual(expectedHeader, StringComparer.Ordinal))
+            {
+                problems.Add($"{job.Id}: {file} header mismatch (got '{string.Join(",", head)}', expected '{string.Join(",", expectedHeader)}')");
+                continue;
+            }
             var cells = lines.Skip(1).Select(Cells).ToList();
             if (cells.Any(c => c.Count != head.Count)) problems.Add($"{job.Id}: {file} has a broken row");
             rows[file] = cells.Select(c => c.Zip(head, (v, h) => (h, v)).ToDictionary(x => x.h, x => x.v)).ToList();
@@ -125,7 +158,8 @@ public partial class BalanceLab
     }
 
     // Reads each plan on its own and stops if a run is missing, doubled or from another commit.
-    public void Report(string results, string code)
+    // Pass requiredPlans (e.g. "bench", "full") to fail if an entire plan is absent from results/runs.
+    public void Report(string results, string code, IEnumerable<string> requiredPlans = null)
     {
         _results = results;
         var plans = new SortedDictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -138,6 +172,10 @@ public partial class BalanceLab
         }
         var problems = new List<string>();
         if (plans.Count == 0) problems.Add("no finished runs");
+        if (requiredPlans != null)
+            foreach (string req in requiredPlans.Where(p => !string.IsNullOrWhiteSpace(p)))
+                if (!plans.ContainsKey(req.Trim()))
+                    problems.Add($"{req.Trim()}: missing completely");
         foreach (var (plan, actual) in plans.Select(p => (p.Key, p.Value)))
         {
             Match first = Regex.Match(actual.OrderBy(a => a.Key, StringComparer.Ordinal).First().Value,
@@ -186,11 +224,20 @@ public partial class BalanceLab
         SpeedTable(text, Table("speed", "bench.csv"), Table("speed", "profile.csv"));
         RepeatTable(text);
         ProbeTable(text, Table("probe", "bench.csv"));
-        WeaponTable(text, Table("bench", "bench.csv"), Table("known", "bench.csv"));
+        var benchRows = Table("bench", "bench.csv");
+        if (benchRows.Count == 0)
+            text.Append("\n## Weapons\n\n**Missing part:** bench (no bench CSV part found in this results folder).\n");
+        else
+            WeaponTable(text, benchRows, Table("known", "bench.csv"));
         foreach (string plan in new[] { "pilot", "full" })
         {
             var runs = Table(plan, "run.csv");
-            if (runs.Count == 0) continue;
+            if (runs.Count == 0)
+            {
+                if (plan == "full")
+                    text.Append("\n# Full runs\n\n**Missing part:** full (no full-run CSV part found in this results folder).\n");
+                continue;
+            }
             text.Append($"\n# {(plan == "pilot" ? "Pilot" : "Full runs")}\n");
             PilotTable(text, runs);
             DifficultyTable(text, runs, Table(plan, "windows.csv"), Table(plan, "arrivals.csv"), Table(plan, "bosses.csv"));

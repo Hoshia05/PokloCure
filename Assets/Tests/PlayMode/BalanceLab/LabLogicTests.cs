@@ -252,8 +252,8 @@ public class LabLogicTests
                     File.WriteAllText(Path.Combine(dir, "settings.txt"), run.Value);
                     string Field(string name) => Regex.Match(run.Value, " " + name + "=(\\S*)").Groups[1].Value;
                     File.WriteAllText(Path.Combine(dir, "bench.csv"),
-                        "plan,kind,weapon,level,scenario,variant,step,seed,damage,dps,kills,hits\n" +
-                        $"{plan},bench,{Field("weapon")},3,{Field("scenario")},{Field("variant")},{Field("step")},{Field("seed")},{damage},{damage / 60},1,100\n");
+                        "plan,kind,weapon,level,scenario,variant,step,seed,enemies,damage,dps,kills,hits,wasted_hits,enemies_supplied,enemy_at_player_share,wall_seconds,held\n" +
+                        $"{plan},bench,{Field("weapon")},3,{Field("scenario")},{Field("variant")},{Field("step")},{Field("seed")},100,{damage},{damage / 60},1,100,0,100,0,1,{Field("weapon")}\n");
                 }
             lab.Report(folder, "abc");
             string tables = File.ReadAllText(Path.Combine(folder, "tables.md"));
@@ -282,9 +282,9 @@ public class LabLogicTests
             if (Field("kind") != "full")
             {
                 double value = dps?.Invoke(Field("variant"), Field("weapon")) ?? 10;
-                Write("bench.csv", "plan,kind,weapon,level,scenario,variant,step,seed,damage,dps,kills,hits,wasted_hits",
+                Write("bench.csv", "plan,kind,weapon,level,scenario,variant,step,seed,enemies,damage,dps,kills,hits,wasted_hits,enemies_supplied,enemy_at_player_share,wall_seconds,held",
                     $"{plan},{Field("kind")},{Field("weapon")},{(Field("level") == "0" ? "max" : Field("level"))},{Field("scenario")}," +
-                    $"{Field("variant")},{Field("step")},{Field("seed")},{value * 60},{value},1,100,0");
+                    $"{Field("variant")},{Field("step")},{Field("seed")},100,{value * 60},{value},1,100,0,100,0,1,{Field("weapon")}");
                 continue;
             }
             string who = $"{Field("character")},{Field("bot")},{Field("seed")}";
@@ -375,5 +375,64 @@ public class LabLogicTests
 
         Fake(lab, folder, "known", 3, (variant, weapon) => 30);
         StringAssert.Contains("check failed", Tables());
+    });
+
+    static Func<List<string>, IEnumerable<string>> SwapHeaders(int a, int b) => lines =>
+    {
+        var head = lines[0].Split(',');
+        (head[a], head[b]) = (head[b], head[a]);
+        lines[0] = string.Join(",", head);
+        return lines;
+    };
+
+    static Func<List<string>, IEnumerable<string>> DropColumn(int index) => lines =>
+        lines.Select(l =>
+        {
+            var cells = l.Split(',').ToList();
+            cells.RemoveAt(index);
+            return string.Join(",", cells);
+        });
+
+    static Func<List<string>, IEnumerable<string>> DuplicateHeader(int index) => lines =>
+    {
+        var head = lines[0].Split(',').ToList();
+        head[head.Count - 1] = head[index];
+        lines[0] = string.Join(",", head);
+        return lines;
+    };
+
+    [Test]
+    public void Report_RefusesBadCsvHeaders() => InFolder((lab, folder) =>
+    {
+        Fake(lab, folder, "known", 3);
+        lab.Report(folder, "abc");
+        Refused(lab, folder, "known-", "bench.csv", SwapHeaders(9, 10), "swapped headers in bench.csv");
+        Refused(lab, folder, "known-", "bench.csv", DropColumn(13), "missing column in bench.csv");
+        Refused(lab, folder, "known-", "bench.csv", DuplicateHeader(9), "duplicate header in bench.csv");
+        lab.Report(folder, "abc");
+
+        Fake(lab, folder, "pilot", 1);
+        lab.Report(folder, "abc");
+        Refused(lab, folder, "full-", "run.csv", SwapHeaders(4, 5), "swapped headers in run.csv");
+        Refused(lab, folder, "full-", "run.csv", DropColumn(16), "missing column in run.csv");
+        Refused(lab, folder, "full-", "windows.csv", SwapHeaders(5, 6), "swapped headers in windows.csv");
+        lab.Report(folder, "abc");
+    });
+
+    [Test]
+    public void Report_ReportsMissingBenchOrFullPart() => InFolder((lab, folder) =>
+    {
+        Fake(lab, folder, "known", 3);
+        lab.Report(folder, "abc");
+        string tables = File.ReadAllText(Path.Combine(folder, "tables.md"));
+        StringAssert.Contains("Missing part", tables, "missing bench/full must not be silently omitted");
+        StringAssert.Contains("bench", tables);
+        StringAssert.Contains("full", tables);
+        var missingBench = Assert.Throws<InvalidOperationException>(() => lab.Report(folder, "abc", new[] { "bench" }));
+        StringAssert.Contains("bench", missingBench.Message);
+        StringAssert.Contains("missing", missingBench.Message);
+        var missingFull = Assert.Throws<InvalidOperationException>(() => lab.Report(folder, "abc", new[] { "full" }));
+        StringAssert.Contains("full", missingFull.Message);
+        StringAssert.Contains("missing", missingFull.Message);
     });
 }

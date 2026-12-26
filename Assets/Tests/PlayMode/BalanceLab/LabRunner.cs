@@ -169,7 +169,9 @@ public partial class BalanceLab : GameDriver
         LogAssert.ignoreFailingMessages = true;   // errors are recorded per run instead
         if (plan == "report")
         {
-            Report(_results, _code);
+            string requireArg = Arg("-labRequire", "");
+            var required = requireArg.Length == 0 ? null : requireArg.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            Report(_results, _code, required);
             yield break;
         }
 
