@@ -249,7 +249,7 @@ public class EnemyScript : MonoBehaviour
             return;
 
         PlayerScript script = PlayerScript.Instance;
-        if (script == null)
+        if (script == null || script.IsPaused || script.IsDead)
             return;
 
         _nextContactHitTime = Time.time + ContactHitCooldown;

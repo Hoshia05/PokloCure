@@ -735,7 +735,7 @@ public class PlayerScript : MonoBehaviour
         //데미지 받는 단계
         // 무적상태 확인 -> 템중에서 피격 무효화 확인 -> 쉴드 데미지 -> HP 데미지 -> 데미지 받음 Invoke
 
-        if (isInvulnerable)
+        if (isInvulnerable || IsPaused || IsDead)
             return;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD

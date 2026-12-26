@@ -953,10 +953,12 @@ public class StageManager : MonoBehaviour
         && !_currentPlayer.IsDead
         && !_currentPlayer.IsPaused
         && !IsLevelUpOpen
+        && (_pauseScreen == null || !_pauseScreen.activeSelf)
         && (_BoxItemUI == null || !_BoxItemUI.activeSelf);
 
     private bool IsAnyOtherModalOpen => _isGameOver
         || (_levelUPUI != null && _levelUPUI.activeSelf)
+        || (_BoxItemUI != null && _BoxItemUI.activeSelf)
         || (_pauseScreen != null && _pauseScreen.activeSelf);
 
     //Pause events
@@ -987,6 +989,12 @@ public class StageManager : MonoBehaviour
 
     public void LevelUpEvent()
     {
+        if (_isGameOver || _currentPlayer == null || _currentPlayer.IsDead)
+            return;
+
+        if ((_BoxItemUI != null && _BoxItemUI.activeSelf) || (_pauseScreen != null && _pauseScreen.activeSelf))
+            return;
+
         PauseStart();
 
         SoundFXManager.Instance.PlaySoundFXClip(_levelUpSound, transform, 1f);
@@ -1023,12 +1031,14 @@ public class StageManager : MonoBehaviour
 
     public void LevelUpEventEnd()
     {
+        CloseCharacterInfoUI();
+        if (_levelUPUI != null)
+            _levelUPUI.SetActive(false);
 
+        if (IsAnyOtherModalOpen)
+            return;
 
         _pauseEvent = false;
-        CloseCharacterInfoUI();
-        _levelUPUI.SetActive(false);
-
         PauseEnd();
     }
 
@@ -1060,8 +1070,21 @@ public class StageManager : MonoBehaviour
     {
         _isGameOver = true;
 
-        PlayerControl.Instance.PauseMenu.RemoveListener(PauseMenu);
-        PlayerScript.Instance.onTakeDamage.RemoveListener(ComboBreak);
+        if (_levelUPUI != null)
+            _levelUPUI.SetActive(false);
+        if (_BoxItemUI != null)
+            _BoxItemUI.SetActive(false);
+        if (_pauseScreen != null)
+            _pauseScreen.SetActive(false);
+        if (_soundScreen != null)
+            _soundScreen.SetActive(false);
+        if (_CharacterInfoUI != null)
+            _CharacterInfoUI.SetActive(false);
+
+        if (PlayerControl.Instance != null)
+            PlayerControl.Instance.PauseMenu.RemoveListener(PauseMenu);
+        if (PlayerScript.Instance != null)
+            PlayerScript.Instance.onTakeDamage.RemoveListener(ComboBreak);
 
         PauseStart();
 
@@ -1073,7 +1096,7 @@ public class StageManager : MonoBehaviour
 
     public void PauseMenu()
     {
-        if (_pauseEvent)
+        if (_pauseEvent || _isGameOver)
             return;
 
         if (_gamePaused)
@@ -1118,8 +1141,12 @@ public class StageManager : MonoBehaviour
 
     public void GivePlayerItem(ItemSO item)
     {
+        if (_isGameOver || _currentPlayer == null || _currentPlayer.IsDead)
+            return;
+
         _currentPlayer.ObtainItemSkill(item);
-        _itemSlotScript.UpdateItemSlot(_currentPlayer);
+        if (_itemSlotScript != null)
+            _itemSlotScript.UpdateItemSlot(_currentPlayer);
     }
 
     public void GainCoins(int coinValue)

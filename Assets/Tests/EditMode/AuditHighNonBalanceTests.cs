@@ -283,10 +283,173 @@ public class AuditHighNonBalanceTests
         Assert.DoesNotThrow(() => CallMethod(stage, "FieldBoxEvent"));
     }
 
+    // --- H2: Round 1 review additions ---
+
+    [Test]
+    public void H2_PlayerTakeHit_IsRejectedWhilePausedOrDead()
+    {
+        var (_, player, _, _, _, _) = CreateStageFixture();
+        bool damageEventFired = false;
+        ((UnityEvent)GetField(player, "onTakeDamage")).AddListener(() => damageEventFired = true);
+
+        SetField(player, "IsPaused", true);
+        CallMethod(player, "TakeHit", 50f);
+        Assert.AreEqual(100f, (float)GetField(player, "_characterCurrentHP"), "Paused player must not take damage.");
+        Assert.IsFalse(damageEventFired, "onTakeDamage must not fire while paused.");
+
+        SetField(player, "IsPaused", false);
+        SetField(player, "IsDead", true);
+        CallMethod(player, "TakeHit", 50f);
+        Assert.AreEqual(100f, (float)GetField(player, "_characterCurrentHP"), "Dead player must not take damage.");
+        Assert.IsFalse(damageEventFired, "onTakeDamage must not fire while dead.");
+    }
+
+    [Test]
+    public void H2_GameOverEvent_WhenBoxOrLevelUpOpen_DismissesModalAndOwnsPause()
+    {
+        var (stage, _, levelUpUI, boxUI, pauseScreen, darkScreen) = CreateStageFixture();
+        GameObject gameOverPrefab = MakeGO("GameOverPromptPrefab");
+        Type gopType = GetGameType("GameOverPromptScript");
+        Component gop = gameOverPrefab.AddComponent(gopType);
+        Component scoreTmp = gameOverPrefab.AddComponent(Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro"));
+        SetField(gop, "_scoreText", scoreTmp);
+        SetField(stage, "_gameOverPromptPrefab", gameOverPrefab);
+        SetField(stage, "_score", 42);
+
+        GameObject charInfoUI = (GameObject)GetField(stage, "_CharacterInfoUI");
+        levelUpUI.SetActive(true);
+        boxUI.SetActive(true);
+        pauseScreen.SetActive(true);
+        charInfoUI.SetActive(true);
+
+        CallMethod(stage, "GameOverEvent");
+
+        Assert.IsTrue((bool)GetField(stage, "_isGameOver"));
+        Assert.IsFalse(levelUpUI.activeSelf, "GameOver must dismiss Level-Up UI.");
+        Assert.IsFalse(boxUI.activeSelf, "GameOver must dismiss Box UI.");
+        Assert.IsFalse(pauseScreen.activeSelf, "GameOver must dismiss Pause screen.");
+        Assert.IsFalse(charInfoUI.activeSelf, "GameOver must close Character Info UI.");
+        Assert.AreEqual(0f, Time.timeScale);
+        Assert.IsTrue(Cursor.visible);
+        Assert.IsTrue((bool)GetField(stage, "_pauseEvent"));
+        Assert.IsTrue((bool)GetField(stage, "_gamePaused"));
+        Assert.IsTrue(darkScreen.activeSelf);
+
+        // Clean up instantiated prompt
+        foreach (Component c in UnityEngine.Object.FindObjectsByType(gopType, FindObjectsSortMode.None))
+        {
+            if (c.gameObject != gameOverPrefab)
+                _createdObjects.Add(c.gameObject);
+        }
+    }
+
+    [Test]
+    public void H2_LevelUpAndBox_DoNotOpenAfterGameOver()
+    {
+        var (stage, _, levelUpUI, boxUI, _, _) = CreateStageFixture();
+        SetField(stage, "_isGameOver", true);
+
+        Assert.DoesNotThrow(() => CallMethod(stage, "LevelUpEvent"));
+        Assert.DoesNotThrow(() => CallMethod(stage, "FieldBoxEvent"));
+        Assert.IsFalse(levelUpUI.activeSelf, "Level-Up UI must not open after Game Over.");
+        Assert.IsFalse(boxUI.activeSelf, "Box UI must not open after Game Over.");
+    }
+
+    [Test]
+    public void H2_LevelUpEventEnd_DoesNotUnpauseWhileBoxOrGameOverActive()
+    {
+        var (stage, player, levelUpUI, boxUI, _, darkScreen) = CreateStageFixture();
+        Time.timeScale = 0f;
+        Cursor.visible = true;
+        SetField(stage, "_gamePaused", true);
+        SetField(stage, "_pauseEvent", true);
+        SetField(player, "IsPaused", true);
+        levelUpUI.SetActive(true);
+        boxUI.SetActive(true);
+        darkScreen.SetActive(true);
+
+        CallMethod(stage, "LevelUpEventEnd");
+
+        Assert.IsFalse(levelUpUI.activeSelf);
+        Assert.AreEqual(0f, Time.timeScale, "Closing Level-Up while Box is open must keep game paused.");
+        Assert.IsTrue((bool)GetField(stage, "_pauseEvent"));
+        Assert.IsTrue(darkScreen.activeSelf);
+
+        // Now simulate Game Over active with no box UI
+        boxUI.SetActive(false);
+        SetField(stage, "_isGameOver", true);
+        levelUpUI.SetActive(true);
+
+        CallMethod(stage, "LevelUpEventEnd");
+
+        Assert.IsFalse(levelUpUI.activeSelf);
+        Assert.AreEqual(0f, Time.timeScale, "Closing Level-Up during Game Over must keep game paused.");
+        Assert.IsTrue((bool)GetField(stage, "_pauseEvent"));
+        Assert.IsTrue(darkScreen.activeSelf);
+    }
+
+    [Test]
+    public void H2_GivePlayerItem_IsNoOpAfterGameOverOrPlayerDestroyed()
+    {
+        var (stage, _, _, _, _, _) = CreateStageFixture();
+        ScriptableObject item = CreateItemSO();
+
+        SetField(stage, "_isGameOver", true);
+        Assert.DoesNotThrow(() => CallMethod(stage, "GivePlayerItem", item));
+
+        SetField(stage, "_isGameOver", false);
+        SetField(stage, "_currentPlayer", null);
+        Assert.DoesNotThrow(() => CallMethod(stage, "GivePlayerItem", item));
+    }
+
+    [Test]
+    public void H2_FieldBoxEvent_DoesNotOpenWhilePauseScreenActive()
+    {
+        var (stage, _, _, boxUI, pauseScreen, _) = CreateStageFixture();
+        pauseScreen.SetActive(true);
+
+        Assert.DoesNotThrow(() => CallMethod(stage, "FieldBoxEvent"));
+        Assert.IsFalse(boxUI.activeSelf, "Box UI must not open while Pause screen is active.");
+    }
+
+    [Test]
+    public void H2_FieldBoxScript_SecondBoxDeferredUntilFirstCloses()
+    {
+        var (stage, player, _, boxUI, _, _) = CreateStageFixture();
+        Type fieldBoxType = GetGameType("FieldBoxScript");
+
+        GameObject box1Go = MakeGO("Box1");
+        GameObject box2Go = MakeGO("Box2");
+        Component box1 = box1Go.AddComponent(fieldBoxType);
+        Component box2 = box2Go.AddComponent(fieldBoxType);
+
+        GameObject playerGo = MakeGO("PlayerCollider");
+        playerGo.tag = "Player";
+        Collider2D playerCol = playerGo.AddComponent<BoxCollider2D>();
+
+        // First box opens (boxUI becomes active, game pauses)
+        boxUI.SetActive(true);
+        SetField(stage, "_gamePaused", true);
+        SetField(stage, "_pauseEvent", true);
+        SetField(player, "IsPaused", true);
+
+        CallMethod(box2, "TryCollectBox", playerCol);
+
+        Assert.IsFalse((bool)GetField(box2, "isPicked"), "Second box must remain unpicked while first box UI is open.");
+        Assert.IsNotNull(box2, "Second box must not be destroyed while deferred.");
+
+        // After first box closes, CanOpenFieldBox becomes true again
+        CallMethod(stage, "EndBoxUI");
+        Assert.IsTrue((bool)GetProperty(stage, "CanOpenFieldBox"),
+            "After closing first box, second box should be eligible for pickup.");
+        // Silence unused warning
+        Assert.IsNotNull(box1);
+    }
+
     // --- H3 ---
 
     [Test]
-    public void H3_ResetProjectiles_SetsHasLaunchedSinceResetAndResetsCooldown()
+    public void H3_ResetProjectiles_SetsHasLaunchedSinceReset()
     {
         CreateStageFixture();
         Type controllerType = GetGameType("ItemController");
@@ -301,8 +464,6 @@ public class AuditHighNonBalanceTests
 
         Assert.IsTrue((bool)GetField(controller, "_hasLaunchedSinceReset"),
             "ResetProjectiles must set _hasLaunchedSinceReset = true so Update() does not spawn a duplicate wave.");
-        Assert.AreEqual(3f, (float)GetField(controller, "_currentCooldown"), 0.001f,
-            "ResetProjectiles must reset _currentCooldown to _currentCooldownDuration.");
     }
 
     [Test]

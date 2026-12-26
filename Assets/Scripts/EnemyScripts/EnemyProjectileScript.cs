@@ -50,9 +50,10 @@ public class EnemyProjectileScript : MonoBehaviour
         if (collision.CompareTag("Player"))
         {
             PlayerScript playerScript = PlayerScript.Instance != null ? PlayerScript.Instance : collision.GetComponent<PlayerScript>();
-            if (playerScript != null)
-                playerScript.TakeHit(_damage);
+            if (playerScript == null || playerScript.IsPaused || playerScript.IsDead)
+                return;
 
+            playerScript.TakeHit(_damage);
             Deactivate();
         }
     }
