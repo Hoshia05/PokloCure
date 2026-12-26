@@ -333,6 +333,8 @@ public class EnemyScript : MonoBehaviour
         DamageList.Remove(damageItem);
     }
 
+    protected virtual bool IsPriorityHitSfx => false;
+
     protected void StopActiveCombatCoroutines()
     {
         if (_hitAnimationCoroutine != null)
@@ -356,7 +358,12 @@ public class EnemyScript : MonoBehaviour
     protected IEnumerator HitAnimation()
     {
         if (SoundFXManager.Instance != null)
-            SoundFXManager.Instance.PlaySoundFXClipThrottled(_damageSoundClip, transform, 0.3f);
+        {
+            if (IsPriorityHitSfx)
+                SoundFXManager.Instance.PlayPrioritySoundFXClip(_damageSoundClip, transform, 0.3f);
+            else
+                SoundFXManager.Instance.PlaySoundFXClipThrottled(_damageSoundClip, transform, 0.3f);
+        }
 
         SpriteRenderer.color = IsStunned ? Color.blue : Color.red;
 

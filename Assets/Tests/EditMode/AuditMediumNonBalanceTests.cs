@@ -246,6 +246,60 @@ public class AuditMediumNonBalanceTests
             "BossScript must stop active combat coroutines before death fade.");
     }
 
+    [Test]
+    public void M5_EnemyScript_HitAnimation_DoesNotResetColorWhenDying_AndGuardsDeadCombatCoroutines()
+    {
+        var (stage, _, _, _, _, _) = CreateStageFixture();
+        Type poolType = GetGameType("SimplePool");
+        GameObject hitPrefab = MakeGO("HitFxPrefab");
+        GameObject hitParent = MakeGO("HitFxParent");
+        SetField(stage, "_enemyHitAnimationPool", Activator.CreateInstance(poolType, hitPrefab, hitParent.transform, 0, 0, null, false));
+        SetStaticField(GetGameType("SoundFXManager"), "Instance", null);
+
+        GameObject enemyGo = MakeGO("DyingEnemy");
+        SpriteRenderer sr = enemyGo.AddComponent<SpriteRenderer>();
+        sr.color = Color.white;
+        Component enemy = enemyGo.AddComponent(GetGameType("EnemyScript"));
+        SetField(enemy, "SpriteRenderer", sr);
+
+        // Start HitAnimation coroutine and advance to HitFlashWait
+        IEnumerator hitRoutine = (IEnumerator)CallMethod(enemy, "HitAnimation");
+        Assert.IsTrue(hitRoutine.MoveNext(), "HitAnimation should yield HitFlashWait.");
+        Assert.AreEqual(Color.red, sr.color, "HitAnimation should flash enemy red.");
+
+        // Enemy dies during the flash wait and starts fading
+        Color fadedColor = new Color(1f, 0f, 0f, 0.25f);
+        sr.color = fadedColor;
+        SetField(enemy, "_isDying", true);
+
+        // Even if HitAnimation resumed after death, it must not snap color back to opaque white
+        Assert.IsFalse(hitRoutine.MoveNext());
+        Assert.AreEqual(fadedColor, sr.color, "HitAnimation must not overwrite dying enemy fade color with opaque white.");
+        Assert.IsNull(GetField(enemy, "_hitAnimationCoroutine"));
+
+        // Dead enemies must not start new Launch or Stun coroutines
+        CallMethod(enemy, "Launch", new Vector2(5f, 0f));
+        CallMethod(enemy, "StunEnemy", 1f);
+        Assert.IsNull(GetField(enemy, "_launchCoroutine"), "Dying enemy must not start LaunchCoroutine.");
+        Assert.IsNull(GetField(enemy, "_stunCoroutine"), "Dying enemy must not start StunCoroutine.");
+
+        // Shorter stun must not overwrite a longer active stun's end time
+        SetField(enemy, "_isDying", false);
+        SetField(enemy, "IsStunned", true);
+        float longerEnd = Time.time + 5f;
+        SetField(enemy, "_stunEndTime", longerEnd);
+        CallMethod(enemy, "StunEnemy", 0.2f);
+        Assert.AreEqual(longerEnd, (float)GetField(enemy, "_stunEndTime"), 0.001f,
+            "Shorter stun must not shorten an active longer stun.");
+        Assert.IsNull(GetField(enemy, "_stunCoroutine"),
+            "Shorter stun must not replace an active longer stun coroutine.");
+
+        // StopActiveCombatCoroutines clears _stunEndTime
+        CallMethod(enemy, "StopActiveCombatCoroutines");
+        Assert.AreEqual(0f, (float)GetField(enemy, "_stunEndTime"),
+            "StopActiveCombatCoroutines must reset _stunEndTime.");
+    }
+
     // --- M6 ---
 
     [Test]
@@ -354,9 +408,9 @@ public class AuditMediumNonBalanceTests
             "Throttled duplicate hit SFX must not saturate the 200-source pool in a single frame.");
 
         // Priority SFX (player-hit, level-up, boss) must never be dropped even right after hit SFX
-        CallMethod(sfx, "PlaySoundFXClip", playerHitClip, sfxGo.transform, 1f);
-        CallMethod(sfx, "PlaySoundFXClip", levelUpClip, sfxGo.transform, 1f);
-        CallMethod(sfx, "PlaySoundFXClip", bossClip, sfxGo.transform, 1f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", playerHitClip, sfxGo.transform, 1f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", levelUpClip, sfxGo.transform, 1f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", bossClip, sfxGo.transform, 1f);
 
         Assert.AreEqual(initialFree - 4, freeSources.Count,
             "Priority SFX (player-hit, level-up, boss) must never be dropped by hit SFX throttling.");
@@ -364,6 +418,97 @@ public class AuditMediumNonBalanceTests
         UnityEngine.Object.DestroyImmediate(hitClip);
         UnityEngine.Object.DestroyImmediate(levelUpClip);
         UnityEngine.Object.DestroyImmediate(playerHitClip);
+        UnityEngine.Object.DestroyImmediate(bossClip);
+    }
+
+    [Test]
+    public void M7_SoundFXManager_BossHitPlaysImmediatelyAfterOrdinaryEnemyHitWithSameClip()
+    {
+        var (stage, _, _, _, _, _) = CreateStageFixture();
+        Type poolType = GetGameType("SimplePool");
+        GameObject hitPrefab = MakeGO("HitFxPrefabBossTest");
+        GameObject hitParent = MakeGO("HitFxParentBossTest");
+        SetField(stage, "_enemyHitAnimationPool", Activator.CreateInstance(poolType, hitPrefab, hitParent.transform, 0, 0, null, false));
+
+        Type sfxType = GetGameType("SoundFXManager");
+        GameObject sfxGo = MakeGO("SFXManagerBoss");
+        Component sfx = sfxGo.AddComponent(sfxType);
+        AudioSource sourcePrefab = MakeGO("AudioSourcePrefabBoss").AddComponent<AudioSource>();
+        SetField(sfx, "soundFXObject", sourcePrefab);
+        SetStaticField(sfxType, "Instance", sfx);
+        CallMethod(sfx, "CreateSoundClipPool");
+
+        AudioClip sharedHitClip = AudioClip.Create("SharedHitClip", 4410, 1, 44100, false);
+
+        GameObject enemyGo = MakeGO("OrdinaryEnemy");
+        SpriteRenderer enemySr = enemyGo.AddComponent<SpriteRenderer>();
+        Component enemy = enemyGo.AddComponent(GetGameType("EnemyScript"));
+        SetField(enemy, "SpriteRenderer", enemySr);
+        SetField(enemy, "_damageSoundClip", sharedHitClip);
+
+        GameObject bossGo = MakeGO("BossEnemy");
+        SpriteRenderer bossSr = bossGo.AddComponent<SpriteRenderer>();
+        Component boss = bossGo.AddComponent(GetGameType("BossScript"));
+        SetField(boss, "SpriteRenderer", bossSr);
+        SetField(boss, "_damageSoundClip", sharedHitClip);
+
+        var freeSources = (ICollection)GetField(sfx, "_freeSources");
+        int initialFree = freeSources.Count;
+        Assert.AreEqual(200, initialFree);
+
+        // Ordinary enemy hit plays once (throttles subsequent ordinary hits with the same clip)
+        IEnumerator enemyHit1 = (IEnumerator)CallMethod(enemy, "HitAnimation");
+        enemyHit1.MoveNext();
+        IEnumerator enemyHit2 = (IEnumerator)CallMethod(enemy, "HitAnimation");
+        enemyHit2.MoveNext();
+        Assert.AreEqual(initialFree - 1, freeSources.Count,
+            "Second ordinary enemy hit with the same clip should be throttled.");
+
+        // Boss hit immediately afterward using the SAME clip must bypass throttling and play
+        IEnumerator bossHit = (IEnumerator)CallMethod(boss, "HitAnimation");
+        bossHit.MoveNext();
+        Assert.AreEqual(initialFree - 2, freeSources.Count,
+            "Boss hit must not be suppressed by ordinary enemy hit throttling even when sharing the same clip.");
+
+        UnityEngine.Object.DestroyImmediate(sharedHitClip);
+    }
+
+    [Test]
+    public void M7_SoundFXManager_NonPrioritySaturation_NeverDropsPrioritySFX()
+    {
+        Type sfxType = GetGameType("SoundFXManager");
+        GameObject sfxGo = MakeGO("SFXManagerSat");
+        Component sfx = sfxGo.AddComponent(sfxType);
+        AudioSource sourcePrefab = MakeGO("AudioSourcePrefabSat").AddComponent<AudioSource>();
+        SetField(sfx, "soundFXObject", sourcePrefab);
+        CallMethod(sfx, "CreateSoundClipPool");
+
+        AudioClip pickupClip = AudioClip.Create("PickupClip", 4410, 1, 44100, false);
+        AudioClip playerHitClip = AudioClip.Create("PlayerHitClipSat", 4410, 1, 44100, false);
+        AudioClip levelUpClip = AudioClip.Create("LevelUpClipSat", 4410, 1, 44100, false);
+        AudioClip bossClip = AudioClip.Create("BossClipSat", 4410, 1, 44100, false);
+
+        var freeSources = (ICollection)GetField(sfx, "_freeSources");
+        Assert.AreEqual(200, freeSources.Count);
+
+        // Exhaust pool with unthrottled non-priority calls (e.g. XP pickups / weapon shots)
+        for (int i = 0; i < 220; i++)
+            CallMethod(sfx, "PlaySoundFXClip", pickupClip, sfxGo.transform, 0.2f);
+
+        Assert.AreEqual(8, freeSources.Count,
+            "Unthrottled non-priority SFX must leave the 8 reserved priority slots intact.");
+
+        // Priority SFX must still play from the reserved slots
+        CallMethod(sfx, "PlayPrioritySoundFXClip", playerHitClip, sfxGo.transform, 1f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", levelUpClip, sfxGo.transform, 1f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", bossClip, sfxGo.transform, 1f);
+
+        Assert.AreEqual(5, freeSources.Count,
+            "Player-hit, level-up, and boss priority SFX must all play even when non-priority calls saturate the pool.");
+
+        UnityEngine.Object.DestroyImmediate(pickupClip);
+        UnityEngine.Object.DestroyImmediate(playerHitClip);
+        UnityEngine.Object.DestroyImmediate(levelUpClip);
         UnityEngine.Object.DestroyImmediate(bossClip);
     }
 
@@ -405,14 +550,16 @@ public class AuditMediumNonBalanceTests
         autoPause.Invoke(stage, null);
         Assert.IsFalse(pauseScreen.activeSelf, "AutoPause must not open pause screen over Level-Up UI.");
 
-        // FieldBox modal open -> must NOT override
+        // FieldBox modal open (tested independently with _pauseEvent == false) -> must NOT override
         levelUpUI.SetActive(false);
+        SetField(stage, "_pauseEvent", false);
         boxUI.SetActive(true);
         autoPause.Invoke(stage, null);
         Assert.IsFalse(pauseScreen.activeSelf, "AutoPause must not open pause screen over FieldBox UI.");
 
-        // GameOver -> must NOT override
+        // GameOver (tested independently with _pauseEvent == false) -> must NOT override
         boxUI.SetActive(false);
+        SetField(stage, "_pauseEvent", false);
         SetField(stage, "_isGameOver", true);
         autoPause.Invoke(stage, null);
         Assert.IsFalse(pauseScreen.activeSelf, "AutoPause must not open pause screen after Game Over.");

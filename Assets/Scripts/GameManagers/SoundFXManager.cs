@@ -169,9 +169,10 @@ public class SoundFXManager : MonoBehaviour
         }
     }
 
-    private AudioSource GetAudioSourceObjectFromPool()
+    private AudioSource GetAudioSourceObjectFromPool(bool allowReserved = false)
     {
-        while (_freeSources.Count > 0)
+        int minRemaining = allowReserved ? 0 : ReservedPrioritySources;
+        while (_freeSources.Count > minRemaining)
         {
             AudioSource audioSource = _freeSources.Pop();
             _inPool.Remove(audioSource);
@@ -217,16 +218,27 @@ public class SoundFXManager : MonoBehaviour
             return;
 
         _lastClipPlayTime[clip] = now;
-        PlaySoundFXClip(clip, spawnTransform, volume);
+        PlaySoundFXClipInternal(clip, spawnTransform, volume, isPriority: false);
+    }
+
+    // Priority SFX (player hit, level-up, boss hit) bypasses throttling and can use the reserved pool slots.
+    public void PlayPrioritySoundFXClip(AudioClip clip, Transform spawnTransform, float volume)
+    {
+        PlaySoundFXClipInternal(clip, spawnTransform, volume, isPriority: true);
     }
 
     // Start is called before the first frame update
     public void PlaySoundFXClip(AudioClip clip, Transform spawnTransform, float volume)
     {
+        PlaySoundFXClipInternal(clip, spawnTransform, volume, isPriority: false);
+    }
+
+    private void PlaySoundFXClipInternal(AudioClip clip, Transform spawnTransform, float volume, bool isPriority)
+    {
         if (clip == null || spawnTransform == null)
             return;
 
-        AudioSource audiosource = GetAudioSourceObjectFromPool();
+        AudioSource audiosource = GetAudioSourceObjectFromPool(allowReserved: isPriority);
         if (audiosource == null)
             return;
 

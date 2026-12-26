@@ -1021,7 +1021,8 @@ public class StageManager : MonoBehaviour
 
         PauseStart();
 
-        SoundFXManager.Instance.PlaySoundFXClip(_levelUpSound, transform, 1f);
+        if (SoundFXManager.Instance != null)
+            SoundFXManager.Instance.PlayPrioritySoundFXClip(_levelUpSound, transform, 1f);
         _pauseEvent = true;
         OpenCharacterInfoUI();
         _levelUPUI.SetActive(true);

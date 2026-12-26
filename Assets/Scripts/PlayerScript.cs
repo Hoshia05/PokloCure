@@ -780,7 +780,8 @@ public class PlayerScript : MonoBehaviour
     private void TakeDamage(float damage)
     {
         onTakeDamage.Invoke();
-        SoundFXManager.Instance.PlaySoundFXClip(_takeDamageSound, transform, 0.7f);
+        if (SoundFXManager.Instance != null)
+            SoundFXManager.Instance.PlayPrioritySoundFXClip(_takeDamageSound, transform, 0.7f);
         DamageCoroutine = StartCoroutine(TakeDamageCoroutine(damage));
     }
 

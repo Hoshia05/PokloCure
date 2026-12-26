@@ -4,6 +4,8 @@ using UnityEngine;
 
 public class BossScript : EnemyScript
 {
+    protected override bool IsPriorityHitSfx => true;
+
     // Start is called before the first frame update
     public override void CheckDeath()
     {
