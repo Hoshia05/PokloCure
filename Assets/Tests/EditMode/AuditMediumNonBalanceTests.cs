@@ -513,6 +513,63 @@ public class AuditMediumNonBalanceTests
     }
 
     [Test]
+    public void M7_SoundFXManager_PriorityPoolExhaustion_StealsOldestNonPriorityVoiceAndNeverDrops()
+    {
+        Type sfxType = GetGameType("SoundFXManager");
+        GameObject sfxGo = MakeGO("SFXManagerSteal");
+        Component sfx = sfxGo.AddComponent(sfxType);
+        AudioSource sourcePrefab = MakeGO("AudioSourcePrefabSteal").AddComponent<AudioSource>();
+        SetField(sfx, "soundFXObject", sourcePrefab);
+        CallMethod(sfx, "CreateSoundClipPool");
+
+        AudioClip pickupClip = AudioClip.Create("PickupClipSteal", 4410, 1, 44100, false);
+        AudioClip bossHitClip = AudioClip.Create("BossHitClipSteal", 4410, 1, 44100, false);
+        AudioClip playerHitClip = AudioClip.Create("PlayerHitClipSteal", 4410, 1, 44100, false);
+        AudioClip levelUpClip = AudioClip.Create("LevelUpClipSteal", 4410, 1, 44100, false);
+
+        var freeSources = (ICollection)GetField(sfx, "_freeSources");
+        var poolList = (List<AudioSource>)GetField(sfx, "_soundClipPool");
+        Assert.AreEqual(200, freeSources.Count);
+
+        // Fill all 192 non-reserved slots
+        for (int i = 0; i < 200; i++)
+            CallMethod(sfx, "PlaySoundFXClip", pickupClip, sfxGo.transform, 0.2f);
+        Assert.AreEqual(8, freeSources.Count);
+
+        // Exhaust all 8 reserved slots with repeated boss hits
+        for (int i = 0; i < 8; i++)
+            CallMethod(sfx, "PlayPrioritySoundFXClip", bossHitClip, sfxGo.transform, 0.3f);
+        Assert.AreEqual(0, freeSources.Count);
+
+        // Extra boss hit, player hit, and level-up must still play by stealing oldest active non-priority voices
+        CallMethod(sfx, "PlayPrioritySoundFXClip", bossHitClip, sfxGo.transform, 0.3f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", playerHitClip, sfxGo.transform, 1f);
+        CallMethod(sfx, "PlayPrioritySoundFXClip", levelUpClip, sfxGo.transform, 1f);
+
+        bool foundPlayerHit = false;
+        bool foundLevelUp = false;
+        int bossHitCount = 0;
+        foreach (AudioSource src in poolList)
+        {
+            if (src != null && src.gameObject.activeSelf && src.clip == playerHitClip)
+                foundPlayerHit = true;
+            if (src != null && src.gameObject.activeSelf && src.clip == levelUpClip)
+                foundLevelUp = true;
+            if (src != null && src.gameObject.activeSelf && src.clip == bossHitClip)
+                bossHitCount++;
+        }
+
+        Assert.IsTrue(foundPlayerHit, "Player-hit SFX must still be assigned and active when all 200 pool slots are exhausted.");
+        Assert.IsTrue(foundLevelUp, "Level-up SFX must still be assigned and active when all 200 pool slots are exhausted.");
+        Assert.AreEqual(9, bossHitCount, "All 9 boss hits must remain active because non-priority voices were stolen first.");
+
+        UnityEngine.Object.DestroyImmediate(pickupClip);
+        UnityEngine.Object.DestroyImmediate(bossHitClip);
+        UnityEngine.Object.DestroyImmediate(playerHitClip);
+        UnityEngine.Object.DestroyImmediate(levelUpClip);
+    }
+
+    [Test]
     public void M7_SoundFXManager_HasGestureBGMResumeFallback()
     {
         Type sfxType = GetGameType("SoundFXManager");
