@@ -6,7 +6,6 @@ using System.Reflection;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Events;
-using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 
 public class AuditLowNonBalanceTests
@@ -110,7 +109,7 @@ public class AuditLowNonBalanceTests
         SetStaticField(GetGameType("StageManager"), "Instance", null);
         SetStaticField(GetGameType("BuffUIScript"), "Instance", null);
         SetStaticField(GetGameType("CharacterInfoUIScript"), "Instance", null);
-        SetStaticField(GetGameType("ProjectilePool"), "Instance", null);
+        SetStaticField(GetGameType("ProjectilePool"), "_instance", null);
         SetStaticField(GetGameType("SoundFXManager"), "Instance", null);
 
         for (int i = _createdObjects.Count - 1; i >= 0; i--)
@@ -128,6 +127,7 @@ public class AuditLowNonBalanceTests
         _createdAssets.Clear();
     }
 
+    [ExecuteAlways]
     private class EnablePositionRecorder : MonoBehaviour
     {
         public Vector3 PositionOnEnable;
@@ -147,54 +147,71 @@ public class AuditLowNonBalanceTests
     [Test]
     public void L4_PlayerControl_UpdateLoS_WhenCameraMainIsNull_DoesNotThrowAndDefaultsRight()
     {
-        GameObject playerGo = MakeGO("Player");
-        Component control = playerGo.AddComponent(GetGameType("PlayerControl"));
-        SetStaticField(GetGameType("PlayerControl"), "Instance", control);
+        GameObject existingCam = Camera.main != null ? Camera.main.gameObject : null;
+        if (existingCam != null) existingCam.SetActive(false);
+        try
+        {
+            GameObject playerGo = MakeGO("Player");
+            Component control = playerGo.AddComponent(GetGameType("PlayerControl"));
+            SetStaticField(GetGameType("PlayerControl"), "Instance", control);
 
-        // Ensure no MainCamera exists in the scene
-        Assert.IsNull(Camera.main, "Test expects Camera.main to be null");
+            Assert.IsNull(Camera.main, "Test expects Camera.main to be null");
 
-        Assert.DoesNotThrow(() => CallMethod(control, "UpdateLoS", new Vector2(100f, 100f)));
-        Vector2 los = (Vector2)GetField(control, "PlayerLineOfSight");
-        Assert.AreEqual(Vector2.right, los, "Default PlayerLineOfSight should be Vector2.right");
+            Assert.DoesNotThrow(() => CallMethod(control, "UpdateLoS", new Vector2(100f, 100f)));
+            Vector2 los = (Vector2)GetField(control, "PlayerLineOfSight");
+            Assert.AreEqual(Vector2.right, los, "Default PlayerLineOfSight should be Vector2.right");
+        }
+        finally
+        {
+            if (existingCam != null) existingCam.SetActive(true);
+        }
     }
 
     [Test]
     public void L4_PlayerControl_UpdateLoS_WhenCursorAtPlayerCenter_PreservesLastNonZeroDirection()
     {
-        GameObject camGo = MakeGO("MainCamera");
-        camGo.tag = "MainCamera";
-        camGo.transform.position = new Vector3(10f, 5f, -10f);
-        Camera cam = camGo.AddComponent<Camera>();
-        cam.orthographic = true;
-        cam.orthographicSize = 5f;
-        cam.nearClipPlane = 0.3f;
+        GameObject existingCam = Camera.main != null ? Camera.main.gameObject : null;
+        if (existingCam != null) existingCam.SetActive(false);
+        try
+        {
+            GameObject camGo = MakeGO("MainCamera");
+            camGo.tag = "MainCamera";
+            camGo.transform.position = new Vector3(10f, 5f, -10f);
+            Camera cam = camGo.AddComponent<Camera>();
+            cam.orthographic = true;
+            cam.orthographicSize = 5f;
+            cam.nearClipPlane = 0.3f;
 
-        GameObject playerGo = MakeGO("Player");
-        playerGo.transform.position = new Vector3(10f, 5f, 0f);
-        Component control = playerGo.AddComponent(GetGameType("PlayerControl"));
-        SetStaticField(GetGameType("PlayerControl"), "Instance", control);
+            GameObject playerGo = MakeGO("Player");
+            playerGo.transform.position = new Vector3(10f, 5f, 0f);
+            Component control = playerGo.AddComponent(GetGameType("PlayerControl"));
+            SetStaticField(GetGameType("PlayerControl"), "Instance", control);
 
-        Vector3 centerScreen = cam.WorldToScreenPoint(playerGo.transform.position);
-        Vector3 upScreen = cam.WorldToScreenPoint(playerGo.transform.position + Vector3.up * 3f);
+            Vector3 centerScreen = cam.WorldToScreenPoint(playerGo.transform.position);
+            Vector3 upScreen = cam.WorldToScreenPoint(playerGo.transform.position + Vector3.up * 3f);
 
-        // Dead center initially should default to Vector2.right
-        CallMethod(control, "UpdateLoS", (Vector2)centerScreen);
-        Vector2 initialLos = (Vector2)GetField(control, "PlayerLineOfSight");
-        Assert.AreEqual(1f, initialLos.x, 1e-4f);
-        Assert.AreEqual(0f, initialLos.y, 1e-4f);
+            // Dead center initially should default to Vector2.right
+            CallMethod(control, "UpdateLoS", (Vector2)centerScreen);
+            Vector2 initialLos = (Vector2)GetField(control, "PlayerLineOfSight");
+            Assert.AreEqual(1f, initialLos.x, 1e-4f);
+            Assert.AreEqual(0f, initialLos.y, 1e-4f);
 
-        // Aim up -> updates to Vector2.up
-        CallMethod(control, "UpdateLoS", (Vector2)upScreen);
-        Vector2 upLos = (Vector2)GetField(control, "PlayerLineOfSight");
-        Assert.AreEqual(0f, upLos.x, 1e-4f);
-        Assert.AreEqual(1f, upLos.y, 1e-4f);
+            // Aim up -> updates to Vector2.up
+            CallMethod(control, "UpdateLoS", (Vector2)upScreen);
+            Vector2 upLos = (Vector2)GetField(control, "PlayerLineOfSight");
+            Assert.AreEqual(0f, upLos.x, 1e-4f);
+            Assert.AreEqual(1f, upLos.y, 1e-4f);
 
-        // Return to dead center -> preserves Vector2.up instead of Vector2.zero
-        CallMethod(control, "UpdateLoS", (Vector2)centerScreen);
-        Vector2 preservedLos = (Vector2)GetField(control, "PlayerLineOfSight");
-        Assert.AreEqual(0f, preservedLos.x, 1e-4f);
-        Assert.AreEqual(1f, preservedLos.y, 1e-4f);
+            // Return to dead center -> preserves Vector2.up instead of Vector2.zero
+            CallMethod(control, "UpdateLoS", (Vector2)centerScreen);
+            Vector2 preservedLos = (Vector2)GetField(control, "PlayerLineOfSight");
+            Assert.AreEqual(0f, preservedLos.x, 1e-4f);
+            Assert.AreEqual(1f, preservedLos.y, 1e-4f);
+        }
+        finally
+        {
+            if (existingCam != null) existingCam.SetActive(true);
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -213,7 +230,7 @@ public class AuditLowNonBalanceTests
         prefab.AddComponent<EnablePositionRecorder>();
 
         Type poolType = GetGameType("SimplePool");
-        object pool = Activator.CreateInstance(poolType, prefab, parentGo.transform, 1, 2, null);
+        object pool = Activator.CreateInstance(poolType, prefab, parentGo.transform, 1, 2, null, false);
         SetField(stage, "_moneyItemPool", pool);
 
         Vector2 target = new Vector2(12f, -7f);
@@ -261,9 +278,23 @@ public class AuditLowNonBalanceTests
 
         Type charBaseType = GetGameType("CharacterBase");
         ScriptableObject charSO = MakeSO(charBaseType);
-        SetField(player, "CharacterData", charSO);
+        SetField(charSO, "AttackMultiplier", 1f);
+        SetField(player, "_selectedCharacter", charSO);
+        SetField(player, "_currentCharacterMaxHP", 100f);
+        SetField(player, "_characterCurrentHP", 100f);
+        SetField(player, "_currentAttackMultiplier", 1f);
+        SetField(player, "_currentSpeedMultiplier", 1f);
+        SetField(player, "_currentCriticalMultiplier", 0.01f);
+        SetField(player, "_currentCriticalDamage", 2f);
+        SetField(player, "_currentHasteMultiplier", 1f);
+        SetField(player, "_currentAttackSizeBuff", 1f);
+        SetField(player, "_currentKnockbackBuff", 1f);
+        SetField(player, "_meleeCooldownBuff", 1f);
+        SetField(player, "_rangedCooldownBuff", 1f);
+        SetField(player, "_meleeAttackBonus", 1f);
+        SetField(player, "_rangedAttackBonus", 1f);
         SetField(player, "onStatChange", new UnityEvent());
-        SetField(player, "onMaxHPChange", new UnityEvent());
+        SetField(player, "onMaxHPChange", new UnityEvent<float>());
         SetField(player, "onTakeDamage", new UnityEvent());
         SetField(player, "onEatBurger", new UnityEvent());
 
@@ -302,8 +333,8 @@ public class AuditLowNonBalanceTests
         float updatedBuff = (float)GetField(buff, "AttackMultiplierBuff");
         Assert.AreEqual(0.06f, updatedBuff, 1e-5f, "BTSkill1Controller should refresh _buff.AttackMultiplierBuff on LevelUp");
 
-        float playerAtkBuff = (float)GetField(player, "_attackMultiplierBuff");
-        Assert.AreEqual(0.06f, playerAtkBuff, 1e-5f, "PlayerScript buff dictionary should receive refreshed BTSkill1 buff on LevelUp");
+        float playerAtk = (float)GetField(player, "_currentAttackMultiplier");
+        Assert.AreEqual(1.06f, playerAtk, 1e-5f, "PlayerScript buff dictionary should receive refreshed BTSkill1 buff on LevelUp");
     }
 
     [Test]
@@ -327,8 +358,8 @@ public class AuditLowNonBalanceTests
         float updatedBuff = (float)GetField(buff, "AttackMultiplierBuff");
         Assert.AreEqual(0.14f, updatedBuff, 1e-5f, "YRSkill1Controller should refresh _buff.AttackMultiplierBuff on LevelUp");
 
-        float playerAtkBuff = (float)GetField(player, "_attackMultiplierBuff");
-        Assert.AreEqual(0.14f, playerAtkBuff, 1e-5f, "PlayerScript buff dictionary should receive refreshed YRSkill1 buff on LevelUp");
+        float playerAtk = (float)GetField(player, "_currentAttackMultiplier");
+        Assert.AreEqual(1.14f, playerAtk, 1e-5f, "PlayerScript buff dictionary should receive refreshed YRSkill1 buff on LevelUp");
     }
 
     // -------------------------------------------------------------------------
@@ -348,7 +379,7 @@ public class AuditLowNonBalanceTests
         // ProjectilePool stub
         GameObject poolGo = MakeGO("ProjectilePool");
         Component pool = poolGo.AddComponent(GetGameType("ProjectilePool"));
-        SetStaticField(GetGameType("ProjectilePool"), "Instance", pool);
+        SetStaticField(GetGameType("ProjectilePool"), "_instance", pool);
 
         // Book prefab with BookBehaviour
         GameObject bookPrefab = MakeGO("BookPrefab");
