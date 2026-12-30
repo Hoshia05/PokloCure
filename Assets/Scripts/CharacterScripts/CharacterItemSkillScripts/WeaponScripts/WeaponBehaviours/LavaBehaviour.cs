@@ -55,6 +55,7 @@ public class LavaBehaviour : ItemBehaviour
 
         _rb.gravityScale = 0f;
         _rb.linearVelocity = Vector2.zero;
+        _rb.angularVelocity = 0f;
 
         _lavaCollider.enabled = true;
         _lavaSprite.enabled = true;

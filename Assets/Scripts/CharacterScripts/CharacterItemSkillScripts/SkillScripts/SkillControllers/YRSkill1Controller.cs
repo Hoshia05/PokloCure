@@ -9,7 +9,7 @@ public class YRSkill1Controller : ItemController
 
     private float _launchForce = 10f;
 
-    private readonly Collider2D[] _hitBuffer = new Collider2D[256];
+    private readonly List<Collider2D> _hitBuffer = new List<Collider2D>(256);
     private ContactFilter2D _enemyFilter;
     private bool _filterReady;
 
@@ -92,6 +92,15 @@ public class YRSkill1Controller : ItemController
             PlayerScript.Instance.onEatBurger.RemoveListener(onEatBurger);
     }
 
+
+    protected override void LevelUpEffect()
+    {
+        if (_buffStack > 0)
+        {
+            _buff.AttackMultiplierBuff = buffValue * _buffStack;
+            UpdateBuff();
+        }
+    }
 
     protected override void Level2Effect()
     {

@@ -5,7 +5,7 @@ using UnityEngine;
 public class ShotgunHitController : ItemController
 {
     private float _radius = 10f;
-    private readonly Collider2D[] _hitBuffer = new Collider2D[256];
+    private readonly List<Collider2D> _hitBuffer = new List<Collider2D>(256);
     private ContactFilter2D _enemyFilter;
     private bool _filterReady;
 

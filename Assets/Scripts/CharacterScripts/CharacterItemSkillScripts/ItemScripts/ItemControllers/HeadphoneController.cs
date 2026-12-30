@@ -6,7 +6,7 @@ public class HeadphoneController : ItemController
 {
     public float NegateChance = 0.15f;
 
-    private readonly Collider2D[] _hitBuffer = new Collider2D[128];
+    private readonly List<Collider2D> _hitBuffer = new List<Collider2D>(128);
     private ContactFilter2D _enemyFilter;
     private bool _filterReady;
 

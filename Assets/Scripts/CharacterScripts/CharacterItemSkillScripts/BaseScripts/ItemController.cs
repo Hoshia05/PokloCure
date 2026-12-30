@@ -130,11 +130,15 @@ public class ItemController : MonoBehaviour, IItemController
     protected virtual void Update()
     {
         _currentCooldown -= Time.deltaTime;
-        if(_currentCooldown <= 0f && !_hasLaunchedSinceReset)
+        if (_currentCooldown <= 0f && !_hasLaunchedSinceReset)
         {
+            float nextCooldown = _currentCooldown + _currentCooldownDuration;
+            nextCooldown = nextCooldown > 0f ? Mathf.Min(nextCooldown, _currentCooldownDuration) : _currentCooldownDuration;
             _hasLaunchedSinceReset = true;
-            _currentCooldown = _currentCooldownDuration;
+            _currentCooldown = nextCooldown;
             Launch();
+            if (!_cooldownWaitUntilProjectileDeath && !_hasLaunchedSinceReset)
+                _currentCooldown = nextCooldown;
         }
     }
 

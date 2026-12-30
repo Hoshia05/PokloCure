@@ -431,8 +431,8 @@ public class StageManager : MonoBehaviour
         if (moneyItem == null)
             return;
 
-        moneyItem.SetActive(true);
         moneyItem.transform.position = targetPosition;
+        moneyItem.SetActive(true);
 
     }
 
@@ -495,8 +495,8 @@ public class StageManager : MonoBehaviour
         if (DamagePopup == null)
             return;
 
-        DamagePopup.SetActive(true);
         DamagePopup.transform.position = position;
+        DamagePopup.SetActive(true);
 
         DamagePopupRefs refs = _damagePopupRefs[DamagePopup];
         refs.Text.text = DamageValue.ToString();
@@ -773,9 +773,8 @@ public class StageManager : MonoBehaviour
         if (enemy == null)
             return;
 
-        SetEnemyActive(enemy);
-
         enemy.transform.position = spawnPosition;
+        SetEnemyActive(enemy);
 
     }
 
