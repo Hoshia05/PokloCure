@@ -68,6 +68,15 @@ public class BTSkill1Controller : ItemController
     }
 
 
+    protected override void LevelUpEffect()
+    {
+        if (_buffStack > 0)
+        {
+            _buff.AttackMultiplierBuff = buffValue * _buffStack;
+            UpdateBuff();
+        }
+    }
+
     protected override void Level2Effect()
     {
         buffValue = 0.012f;

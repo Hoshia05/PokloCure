@@ -10,12 +10,12 @@ public class BookController : ItemController
         base.Launch();
 
         float radius = 4f;
-        float angleDifference = 360 / _projectileNum;
+        float angleDifference = 360f / _projectileNum;
 
         for (int i = 0; i <_projectileNum; i++)
         {
-            float x = Mathf.Sin(i * angleDifference * Mathf.Deg2Rad) * radius;
-            float y = Mathf.Cos(i * angleDifference * Mathf.Deg2Rad) * radius;
+            float x = Mathf.Cos(i * angleDifference * Mathf.Deg2Rad) * radius;
+            float y = Mathf.Sin(i * angleDifference * Mathf.Deg2Rad) * radius;
 
             Vector2 initialPosition = new Vector2(x, y);
 

@@ -12,7 +12,7 @@ public class PlayerControl : MonoBehaviour
     private PlayerInput _inputActions;
 
     public Vector2 PlayerMovement;
-    public Vector2 PlayerLineOfSight;
+    public Vector2 PlayerLineOfSight = Vector2.right;
     public Vector2 MousePosition;
 
     public bool IsDashing;
@@ -63,13 +63,28 @@ public class PlayerControl : MonoBehaviour
 
     void UpdateLoS(Vector2 inputmousePosition)
     {
-        if(Instance != null)
+        if (Instance == null)
+            return;
+
+        Camera mainCamera = Camera.main;
+        if (mainCamera == null)
         {
-            MousePosition = Camera.main.ScreenToWorldPoint(new Vector3(inputmousePosition.x, inputmousePosition.y, Camera.main.nearClipPlane));
-            Vector2 characterPosition = transform.position;
-            PlayerLineOfSight = (MousePosition - characterPosition).normalized;
+            if (PlayerLineOfSight.sqrMagnitude <= 0f)
+                PlayerLineOfSight = Vector2.right;
+            return;
         }
 
+        MousePosition = mainCamera.ScreenToWorldPoint(new Vector3(inputmousePosition.x, inputmousePosition.y, mainCamera.nearClipPlane));
+        Vector2 characterPosition = transform.position;
+        Vector2 normalized = (MousePosition - characterPosition).normalized;
+        if (normalized.sqrMagnitude > 0f)
+        {
+            PlayerLineOfSight = normalized;
+        }
+        else if (PlayerLineOfSight.sqrMagnitude <= 0f)
+        {
+            PlayerLineOfSight = Vector2.right;
+        }
     }
 
     void DebugButton()
