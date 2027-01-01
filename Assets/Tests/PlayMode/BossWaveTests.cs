@@ -45,7 +45,7 @@ public class BossWaveTests : GameDriver
         Component boss = Bosses().Single();
         Assert.AreEqual(asset, Get<Object>(boss, "_enemyData").name);
         float distance = Vector2.Distance(boss.transform.position, Player.transform.position);
-        Assert.That(distance, Is.InRange(15f, 31f), "Boss should appear in a ring around the player");
+        Assert.That(distance, Is.InRange(15f, 37f), "Boss should appear in a ring around the player");
         Assert.IsTrue(Get<SpriteRenderer>(boss, "SpriteRenderer").sprite != null);
 
         yield return RunFor(1.5f);

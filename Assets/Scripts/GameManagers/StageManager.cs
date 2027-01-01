@@ -328,8 +328,9 @@ public class StageManager : MonoBehaviour
     }
 #endif
 
-    public const float BossSpawnOuterRadius = 30f;
-    public const float BossSpawnInnerRadius = 26f;
+    // Clears the 16:9 camera corners even for the largest boss.
+    public const float BossSpawnOuterRadius = 36f;
+    public const float BossSpawnInnerRadius = 32f;
 
     private bool TrySpawnBoss(BossWave wave)
     {
